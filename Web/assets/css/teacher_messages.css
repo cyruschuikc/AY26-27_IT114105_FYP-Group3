@@ -21,7 +21,7 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    background: var(--sunken);
+    background: var(--surface-solid);
     border-right: 1px solid var(--line);
 }
 .chat-sidebar-head {

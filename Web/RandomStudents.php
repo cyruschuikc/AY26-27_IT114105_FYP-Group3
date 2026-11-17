@@ -277,7 +277,8 @@ if (isset($_POST['action']) && $_POST['action'] === 'randomize') {
                     $role = 'leader';
                 }
 
-                mysqli_stmt_bind_param($insertMember, "iis", $groupId, (int) $student['id'], $role);
+                $studentId = (int) $student['id'];
+                mysqli_stmt_bind_param($insertMember, "iis", $groupId, $studentId, $role);
                 mysqli_stmt_execute($insertMember);
 
                 $detail = htmlspecialchars($student['class_code']) . ' · ' . $bucket['name'];
@@ -286,7 +287,7 @@ if (isset($_POST['action']) && $_POST['action'] === 'randomize') {
                     "iiis",
                     $projectId,
                     $groupId,
-                    (int) $student['id'],
+                    $studentId,
                     $detail
                 );
                 mysqli_stmt_execute($insertActivity);
@@ -580,6 +581,7 @@ $categoryLabel = trim((string) $project['category']) !== '' ? $project['category
                 </div>
             </div>
 
+            <div class="rs-review-panels">
             <div class="rs-panel">
                 <div class="rs-panel-head">
                     <div>
@@ -660,43 +662,261 @@ $categoryLabel = trim((string) $project['category']) !== '' ? $project['category
                             <?php
                             $memberCount = (int) $group['member_count'];
                             $groupMax = (int) $group['max_members'];
-                            $fill = $groupMax > 0 ? min(100, (int) round(($memberCount / $groupMax) * 100)) : 0;
-                            $isFull = $memberCount >= $groupMax;
                             ?>
                             <div class="rs-group">
                                 <span class="rs-group-name"><?php echo htmlspecialchars($group['name']); ?></span>
-                                <span class="rs-capacity">
-                                    <span class="<?php echo $isFull ? 'is-full' : ''; ?>" style="width: <?php echo $fill; ?>%;"></span>
-                                </span>
                                 <span class="rs-group-count"><?php echo $memberCount; ?> / <?php echo $groupMax; ?></span>
                             </div>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
             </div>
+            </div>
 
             <form method="post"
+                  id="randomAssignForm"
                   action="RandomStudents.php?id=<?php echo (int) $projectId; ?>"
-                  class="rs-actions"
-                  onsubmit="return confirm('Randomly assign <?php echo count($unassigned); ?> student<?php echo count($unassigned) === 1 ? '' : 's'; ?> now? This cannot be undone.');">
+                  class="rs-actions">
                 <input type="hidden" name="action" value="randomize">
-                <span class="rs-actions-icon">⇄</span>
-                <div class="rs-actions-copy">
-                    <h2>Ready to randomise?</h2>
-                    <p>
-                        Students are shuffled into existing groups first, respecting each group's
-                        max members. Remaining students go into new groups.
-                    </p>
+                <div class="rs-actions-intro">
+                    <span class="rs-actions-icon">⇄</span>
+                    <div class="rs-actions-copy">
+                        <h2>Ready to randomise?</h2>
+                        <p>
+                            Review how this run will work. Every unassigned student is shuffled once,
+                            then the final teams are saved together.
+                        </p>
+                    </div>
+                </div>
+                <div class="rs-actions-details">
+                    <ol class="rs-process">
+                        <li data-step="1" aria-label="打乱学生顺序">
+                            <span>1</span>
+                            <svg class="rs-step-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M18 4l3 3-3 3M18 14l3 3-3 3M3 7h3c2 0 3.5 1.7 5 4s3 6 5 6h5M3 17h3c1.5 0 2.6-.7 3.6-2"></path>
+                            </svg>
+                        </li>
+                        <li data-step="2" aria-label="填入现有小组空位">
+                            <span>2</span>
+                            <svg class="rs-step-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+                                <circle cx="8" cy="10" r="1.5"></circle>
+                                <circle cx="12" cy="10" r="1.5"></circle>
+                                <circle cx="16" cy="10" r="1.5"></circle>
+                                <path d="M7 17c.8-2 2.4-3 5-3s4.2 1 5 3"></path>
+                            </svg>
+                        </li>
+                        <li data-step="3" aria-label="创建新小组">
+                            <span>3</span>
+                            <svg class="rs-step-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="8" cy="7" r="3"></circle>
+                                <path d="M2.5 20v-2a4.5 4.5 0 0 1 4.5-4.5h2A4.5 4.5 0 0 1 13.5 18v2M18 7v8M14 11h8"></path>
+                            </svg>
+                        </li>
+                        <li data-step="4" aria-label="保存分配结果">
+                            <span>4</span>
+                            <svg class="rs-step-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <ellipse cx="12" cy="5" rx="7" ry="3"></ellipse>
+                                <path d="M5 5v6c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 11v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"></path>
+                            </svg>
+                        </li>
+                    </ol>
+                    <div class="rs-assignment-progress" aria-hidden="true">
+                        <span id="randomProgress"></span>
+                    </div>
+                </div>
+                <div class="rs-wheel-wrap" aria-hidden="true">
+                    <span class="rs-wheel-pointer"></span>
+                    <span class="rs-wheel" id="randomWheel"></span>
+                    <span class="rs-wheel-hub">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M18 4l3 3-3 3M18 14l3 3-3 3M3 7h3c2 0 3.5 1.7 5 4s3 6 5 6h5M3 17h3c1.5 0 2.6-.7 3.6-2"></path>
+                        </svg>
+                    </span>
                 </div>
                 <button type="submit" class="rs-submit" <?php echo count($unassigned) === 0 ? 'disabled' : ''; ?>>
                     Randomly Assign Now
                 </button>
+                <span class="rs-spin-status" id="randomSpinStatus" role="status" aria-live="polite"></span>
             </form>
+
+            <div class="rs-assignment-modal" id="randomAssignModal" hidden>
+                <div class="rs-assignment-modal__backdrop" aria-hidden="true"></div>
+                <div class="rs-assignment-modal__dialog"
+                     role="dialog"
+                     aria-modal="true"
+                     aria-labelledby="randomAssignModalTitle"
+                     aria-describedby="randomAssignModalText"
+                     tabindex="-1">
+                    <span class="rs-assignment-modal__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 9v4M12 17h.01"></path>
+                            <path d="M10.3 3.8 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0z"></path>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 id="randomAssignModalTitle">Continue random assignment?</h2>
+                        <p id="randomAssignModalText">
+                            This will assign <?php echo count($unassigned); ?>
+                            unassigned student<?php echo count($unassigned) === 1 ? '' : 's'; ?>
+                            and save the final team memberships. This action cannot be undone.
+                        </p>
+                    </div>
+                    <div class="rs-assignment-modal__actions">
+                        <button type="button" class="rs-modal-cancel" id="randomAssignCancel">Cancel</button>
+                        <button type="button" class="rs-modal-continue" id="randomAssignContinue">Continue assignment</button>
+                    </div>
+                </div>
+            </div>
 
         <?php endif; ?>
 
     </div>
 </main>
+
+<script>
+(function () {
+    var form = document.getElementById('randomAssignForm');
+    if (!form) {
+        return;
+    }
+
+    var wheel = document.getElementById('randomWheel');
+    var button = form.querySelector('.rs-submit');
+    var status = document.getElementById('randomSpinStatus');
+    var progress = document.getElementById('randomProgress');
+    var processSteps = Array.prototype.slice.call(form.querySelectorAll('.rs-process li'));
+    var modal = document.getElementById('randomAssignModal');
+    var cancelButton = document.getElementById('randomAssignCancel');
+    var continueButton = document.getElementById('randomAssignContinue');
+    var studentCount = <?php echo json_encode(count($unassigned)); ?>;
+    var desktop = window.matchMedia('(min-width: 761px)');
+    var submitting = false;
+    var lastFocused = null;
+
+    function openModal() {
+        lastFocused = document.activeElement;
+        modal.hidden = false;
+        document.body.classList.add('rs-assignment-modal-open');
+        window.setTimeout(function () {
+            cancelButton.focus();
+        }, 0);
+    }
+
+    function closeModal(restoreFocus) {
+        modal.hidden = true;
+        document.body.classList.remove('rs-assignment-modal-open');
+        if (restoreFocus && lastFocused && typeof lastFocused.focus === 'function') {
+            lastFocused.focus();
+        }
+    }
+
+    function startAssignment() {
+        if (submitting) {
+            return;
+        }
+
+        submitting = true;
+        form.classList.add('is-spinning');
+        button.disabled = true;
+        button.textContent = 'Shuffling…';
+        status.textContent = 'Shuffling students. Do not close this page.';
+        wheel.style.setProperty('--rs-spin-offset', Math.floor(Math.random() * 360) + 'deg');
+
+        var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var progressWidths = ['18%', '42%', '68%', '90%'];
+        var stepMessages = [
+            'Shuffling unassigned students…',
+            'Filling available seats in existing groups…',
+            'Creating groups for any remaining students…',
+            'Saving final team memberships…'
+        ];
+
+        function activateStep(index) {
+            processSteps.forEach(function (step, stepIndex) {
+                step.classList.toggle('is-active', stepIndex === index);
+                step.classList.toggle('is-complete', stepIndex < index);
+            });
+            progress.style.width = progressWidths[index];
+            status.textContent = stepMessages[index];
+        }
+
+        if (reduceMotion) {
+            activateStep(processSteps.length - 1);
+            progress.style.width = '100%';
+            window.setTimeout(function () {
+                HTMLFormElement.prototype.submit.call(form);
+            }, 120);
+            return;
+        }
+
+        activateStep(0);
+        window.setTimeout(function () { activateStep(1); }, 1250);
+        window.setTimeout(function () { activateStep(2); }, 2500);
+        window.setTimeout(function () { activateStep(3); }, 3750);
+        window.setTimeout(function () {
+            processSteps.forEach(function (step) {
+                step.classList.remove('is-active');
+                step.classList.add('is-complete');
+            });
+            progress.style.width = '100%';
+            status.textContent = 'Saving the completed random assignment…';
+        }, 4500);
+        window.setTimeout(function () {
+            HTMLFormElement.prototype.submit.call(form);
+        }, 5000);
+    }
+
+    form.addEventListener('submit', function (event) {
+        if (submitting) {
+            event.preventDefault();
+            return;
+        }
+
+        if (!desktop.matches) {
+            var noun = studentCount === 1 ? 'student' : 'students';
+            if (!window.confirm('Randomly assign ' + studentCount + ' ' + noun + ' now? This cannot be undone.')) {
+                event.preventDefault();
+            }
+            return;
+        }
+
+        event.preventDefault();
+        openModal();
+    });
+
+    cancelButton.addEventListener('click', function () {
+        closeModal(true);
+    });
+
+    continueButton.addEventListener('click', function () {
+        closeModal(false);
+        startAssignment();
+    });
+
+    modal.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            closeModal(true);
+            return;
+        }
+
+        if (event.key !== 'Tab') {
+            return;
+        }
+
+        var focusable = [cancelButton, continueButton];
+        var currentIndex = focusable.indexOf(document.activeElement);
+        if (event.shiftKey && currentIndex <= 0) {
+            event.preventDefault();
+            continueButton.focus();
+        } else if (!event.shiftKey && currentIndex === focusable.length - 1) {
+            event.preventDefault();
+            cancelButton.focus();
+        }
+    });
+})();
+</script>
 
 </body>
 </html>
