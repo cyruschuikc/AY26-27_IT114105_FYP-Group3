@@ -290,6 +290,36 @@ foreach ($memberStats as $sid => $stat) {
 }
 
 /* =========================================================
+   7. Completed task points history
+   ========================================================= */
+$completedTaskPointHistory = array();
+if ($myGroup) {
+    $stmt = mysqli_prepare($conn, "
+        SELECT
+            t.id,
+            t.title,
+            t.completed_at,
+            t.created_at,
+            u.username AS member_name,
+            s.student_number
+        FROM `tasks` t
+        JOIN `students` s ON s.id = t.assigned_to
+        JOIN `users` u ON u.id = s.user_id
+        WHERE t.group_id = ?
+          AND t.status = 'Completed'
+          AND t.assigned_to IS NOT NULL
+        ORDER BY COALESCE(t.completed_at, t.created_at) DESC, t.id DESC
+    ");
+    mysqli_stmt_bind_param($stmt, "i", $activeGroupID);
+    mysqli_stmt_execute($stmt);
+    $rs = mysqli_stmt_get_result($stmt);
+    while ($row = mysqli_fetch_assoc($rs)) {
+        $completedTaskPointHistory[] = $row;
+    }
+    mysqli_stmt_close($stmt);
+}
+
+/* =========================================================
    7. Recent approved contribution activity
    ========================================================= */
 $recentActivities = array();
@@ -776,6 +806,7 @@ if (!function_exists('timeAgo')) {
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
+        <a href="student_tools.php" class="nav-link">Tools</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link active">Contribution</a>
         <a href="student_notifications.php" class="nav-link">Notifications</a>
@@ -999,6 +1030,30 @@ if (!function_exists('timeAgo')) {
                         </span>
                         <span>Total: <strong><?php echo (int)$stat['total_points']; ?> pts</strong></span>
                     </div>
+                </div>
+            <?php endforeach; ?>
+        </section>
+
+        <!-- Completed tasks that earned contribution points -->
+        <section class="content-box">
+            <h2>Completed Task Points History</h2>
+            <?php if (count($completedTaskPointHistory) === 0): ?>
+                <p class="muted">No completed tasks have earned contribution points yet.</p>
+            <?php endif; ?>
+            <?php foreach ($completedTaskPointHistory as $taskHistory): ?>
+                <div class="activity-item">
+                    <div class="activity-icon">✓</div>
+                    <div class="activity-content">
+                        <h3><?php echo htmlspecialchars($taskHistory['member_name']); ?></h3>
+                        <p>
+                            Completed task: <?php echo htmlspecialchars($taskHistory['title']); ?>
+                            <?php if (!empty($taskHistory['student_number'])): ?>
+                                · <?php echo htmlspecialchars($taskHistory['student_number']); ?>
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                    <div class="activity-points">+10 pts</div>
+                    <div class="activity-time"><?php echo timeAgo($taskHistory['completed_at'] ?: $taskHistory['created_at']); ?></div>
                 </div>
             <?php endforeach; ?>
         </section>

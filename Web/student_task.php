@@ -135,6 +135,7 @@ if (!$myGroup && count($myGroups) > 0) {
 // =========================================================
 $flashMsg  = '';
 $flashType = '';
+$isLeader = ($myGroup && (int)$myGroup['leader_id'] === $studentID);
 
 if (isset($_GET['msg'])) {
     switch ($_GET['msg']) {
@@ -144,10 +145,6 @@ if (isset($_GET['msg'])) {
             break;
         case 'deleted':
             $flashMsg  = 'File deleted successfully.';
-            $flashType = 'success';
-            break;
-        case 'task_deleted':
-            $flashMsg  = 'Task deleted successfully.';
             $flashType = 'success';
             break;
         case 'nofile':
@@ -167,11 +164,11 @@ if (isset($_GET['msg'])) {
             $flashType = 'error';
             break;
         case 'waiting_confirm':
-            $flashMsg  = 'Task submitted. Waiting for the assigner to confirm.';
+            $flashMsg  = 'Task submitted. Waiting for any other groupmate to confirm.';
             $flashType = 'success';
             break;
         case 'confirmed':
-            $flashMsg  = 'Task confirmed and completed. +10 contribution points awarded.';
+            $flashMsg  = 'Task confirmed by a groupmate and completed. +10 contribution points awarded.';
             $flashType = 'success';
             break;
         case 'rejected':
@@ -185,98 +182,21 @@ if (isset($_GET['msg'])) {
 // 6. 處理 POST
 // =========================================================
 
-// -------- 6.0 Delete Task --------
-if (isset($_POST['deleteTask']) && $myGroup) {
-
-    $taskID = (int) (isset($_POST['taskID']) ? $_POST['taskID'] : 0);
-
-    if ($taskID > 0) {
-        $stmt = mysqli_prepare($conn, "
-            SELECT id, title, created_by, assigned_to
-            FROM `tasks`
-            WHERE id = ? AND group_id = ?
-            LIMIT 1
-        ");
-        mysqli_stmt_bind_param($stmt, "ii", $taskID, $activeGroupID);
-        mysqli_stmt_execute($stmt);
-        $rs = mysqli_stmt_get_result($stmt);
-        $taskRow = mysqli_fetch_assoc($rs);
-        mysqli_stmt_close($stmt);
-
-        if (!$taskRow) {
-            $flashMsg  = 'Task not found.';
-            $flashType = 'error';
-        } else {
-            $isCreator = ((int)$taskRow['created_by'] === $userID);
-            $isLeader  = ((int)$myGroup['leader_id'] === $studentID);
-
-            if (!$isCreator && !$isLeader) {
-                $flashMsg  = 'Only the task creator or team leader can delete this task.';
-                $flashType = 'error';
-            } else {
-                $stmtF = mysqli_prepare($conn, "
-                    SELECT id, stored_name FROM `files` WHERE task_id = ?
-                ");
-                mysqli_stmt_bind_param($stmtF, "i", $taskID);
-                mysqli_stmt_execute($stmtF);
-                $rsF = mysqli_stmt_get_result($stmtF);
-                $fileIDs = array();
-                while ($f = mysqli_fetch_assoc($rsF)) {
-                    $fileIDs[] = (int)$f['id'];
-                    if (!empty($f['stored_name'])) {
-                        $realPath = __DIR__ . '/uploads/chat_files/' . $f['stored_name'];
-                        if (is_file($realPath)) {
-                            @unlink($realPath);
-                        }
-                    }
-                }
-                mysqli_stmt_close($stmtF);
-
-                if (count($fileIDs) > 0) {
-                    $placeholders = implode(',', array_fill(0, count($fileIDs), '?'));
-                    $types = str_repeat('i', count($fileIDs));
-                    $stmtDelF = mysqli_prepare($conn, "DELETE FROM `files` WHERE id IN ($placeholders)");
-                    mysqli_stmt_bind_param($stmtDelF, $types, ...$fileIDs);
-                    mysqli_stmt_execute($stmtDelF);
-                    mysqli_stmt_close($stmtDelF);
-                }
-
-                $contribTitle = 'Completed task: ' . $taskID;
-                $stmtDelC = mysqli_prepare($conn, "
-                    DELETE FROM `contributions`
-                    WHERE group_id = ? AND title = ?
-                ");
-                mysqli_stmt_bind_param($stmtDelC, "is", $activeGroupID, $contribTitle);
-                mysqli_stmt_execute($stmtDelC);
-                mysqli_stmt_close($stmtDelC);
-
-                $stmtDelT = mysqli_prepare($conn, "
-                    DELETE FROM `tasks` WHERE id = ? AND group_id = ?
-                ");
-                mysqli_stmt_bind_param($stmtDelT, "ii", $taskID, $activeGroupID);
-                mysqli_stmt_execute($stmtDelT);
-                mysqli_stmt_close($stmtDelT);
-
-                $flashMsg  = 'Task deleted successfully.';
-                $flashType = 'success';
-            }
-        }
-    }
-}
-
+// Task deletion is disabled after creation.
 // -------- 6.1 Create Task（移除 self 選項） --------
-if (isset($_POST['createTask']) && $myGroup) {
+if (isset($_POST['createTask']) && $myGroup && $isLeader) {
 
     $title       = trim(isset($_POST['taskTitle'])       ? $_POST['taskTitle']       : '');
     $description = trim(isset($_POST['taskDescription']) ? $_POST['taskDescription'] : '');
+    $assignmentMode = isset($_POST['assignmentMode']) ? $_POST['assignmentMode'] : 'leader';
     $assignedTo  = isset($_POST['assignedTo']) ? $_POST['assignedTo'] : '';
     $deadline    = trim(isset($_POST['taskDeadline'])    ? $_POST['taskDeadline']    : '');
     $deadlineTime = trim(isset($_POST['taskDeadlineTime']) ? $_POST['taskDeadlineTime'] : '');
     $priority    = trim(isset($_POST['taskPriority'])    ? $_POST['taskPriority']    : 'Medium');
 
-    $assignedToID = (int) $assignedTo;
+    $assignedToID = ($assignmentMode === 'free') ? 0 : (int) $assignedTo;
 
-    if ($title === '' || $description === '' || $deadline === '' || $deadlineTime === '' || $assignedToID === 0) {
+    if ($title === '' || $description === '' || $deadline === '' || $deadlineTime === '' || !in_array($assignmentMode, array('leader','free'), true) || ($assignmentMode === 'leader' && $assignedToID === 0)) {
         $flashMsg  = 'Please fill in all required fields.';
         $flashType = 'error';
     } elseif (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $deadlineTime)) {
@@ -300,14 +220,14 @@ if (isset($_POST['createTask']) && $myGroup) {
         }
         mysqli_stmt_close($stmt);
 
-        if (!$validAssignee) {
+        if ($assignmentMode === 'leader' && !$validAssignee) {
             $flashMsg  = 'Please select a valid team member.';
             $flashType = 'error';
         } else {
             $stmt = mysqli_prepare($conn, "
                 INSERT INTO `tasks`
                     (project_id, group_id, title, description, assigned_to, created_by, status, priority, due_date, due_time)
-                VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)
+                VALUES (?, ?, ?, ?, NULLIF(?, 0), ?, 'Pending', ?, ?, ?)
             ");
             $projectId = (int) $myGroup['project_id'];
 
@@ -324,12 +244,14 @@ if (isset($_POST['createTask']) && $myGroup) {
                     INSERT INTO `activities` (project_id, group_id, actor_id, action, detail)
                     VALUES (?, ?, ?, 'created', ?)
                 ");
-                $detail = 'created task "' . $title . '"';
+                $detail = $assignmentMode === 'free'
+                        ? 'created free-claim task "' . $title . '"'
+                        : 'created assigned task "' . $title . '"';
                 mysqli_stmt_bind_param($stmt2, "iiis", $projectId, $activeGroupID, $userID, $detail);
                 mysqli_stmt_execute($stmt2);
                 mysqli_stmt_close($stmt2);
 
-                if ($assignedToID !== $studentID) {
+                if ($assignmentMode === 'leader' && $assignedToID !== $studentID) {
                     $stmt3 = mysqli_prepare($conn, "
                         SELECT user_id FROM `students` WHERE id = ? LIMIT 1
                     ");
@@ -355,7 +277,7 @@ if (isset($_POST['createTask']) && $myGroup) {
                     }
                 }
 
-                $flashMsg  = 'Task created successfully.';
+                $flashMsg  = $assignmentMode === 'free' ? 'Free-claim task created successfully.' : 'Assigned task created successfully.';
                 $flashType = 'success';
             } else {
                 $flashMsg  = 'Failed to create task: ' . mysqli_error($conn);
@@ -363,6 +285,42 @@ if (isset($_POST['createTask']) && $myGroup) {
             }
             mysqli_stmt_close($stmt);
         }
+    }
+}
+
+// -------- 6.2 Claim a free task --------
+if (isset($_POST['claimTask']) && $myGroup) {
+    $taskID = (int)(isset($_POST['taskID']) ? $_POST['taskID'] : 0);
+    if ($taskID > 0) {
+        $stmt = mysqli_prepare($conn, "UPDATE `tasks` SET assigned_to = ?, status = 'In Progress' WHERE id = ? AND group_id = ? AND assigned_to IS NULL AND status = 'Pending'");
+        mysqli_stmt_bind_param($stmt, "iii", $studentID, $taskID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        if (mysqli_stmt_affected_rows($stmt) > 0) {
+            $flashMsg = 'You claimed this task. Its status is now In Progress.';
+            $flashType = 'success';
+        } else {
+            $flashMsg = 'This task has already been claimed or is no longer available.';
+            $flashType = 'error';
+        }
+        mysqli_stmt_close($stmt);
+    }
+}
+
+// -------- 6.2 Start own assigned task --------
+if (isset($_POST['startTask']) && $myGroup) {
+    $taskID = (int)(isset($_POST['taskID']) ? $_POST['taskID'] : 0);
+    if ($taskID > 0) {
+        $stmt = mysqli_prepare($conn, "UPDATE `tasks` SET status = 'In Progress' WHERE id = ? AND group_id = ? AND assigned_to = ? AND status = 'Pending'");
+        mysqli_stmt_bind_param($stmt, "iii", $taskID, $activeGroupID, $studentID);
+        mysqli_stmt_execute($stmt);
+        if (mysqli_stmt_affected_rows($stmt) > 0) {
+            $flashMsg = 'Task started. You can now update your work and submit it for confirmation.';
+            $flashType = 'success';
+        } else {
+            $flashMsg = 'Unable to start task. Only the assigned student can start a pending task.';
+            $flashType = 'error';
+        }
+        mysqli_stmt_close($stmt);
     }
 }
 
@@ -380,7 +338,7 @@ if (isset($_POST['markCompleted']) && $myGroup) {
         mysqli_stmt_bind_param($stmt, "iii", $taskID, $activeGroupID, $studentID);
 
         if (mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0) {
-            $flashMsg  = 'Task submitted. Waiting for the assigner to confirm.';
+            $flashMsg  = 'Task submitted. Waiting for any other groupmate to confirm.';
             $flashType = 'success';
 
             $stmtT = mysqli_prepare($conn, "SELECT title, created_by FROM `tasks` WHERE id = ? LIMIT 1");
@@ -391,18 +349,18 @@ if (isset($_POST['markCompleted']) && $myGroup) {
             mysqli_stmt_close($stmtT);
 
             if ($taskRow) {
-                $creatorUserID = (int) $taskRow['created_by'];
-                $taskTitle     = $taskRow['title'];
-
-                $notifyTitle = 'Task Completed - Needs Confirmation';
-                $notifyMsg   = 'The assignee marked "' . $taskTitle . '" as completed. Please confirm.';
-                $notifyLink  = 'student_task.php?group_id=' . $activeGroupID;
-
+                $taskTitle = $taskRow['title'];
+                $notifyTitle = 'Task Needs Groupmate Confirmation';
+                $notifyMsg = $studentName . ' submitted "' . $taskTitle . '". Any one groupmate can confirm it.';
+                $notifyLink = 'student_task.php?group_id=' . $activeGroupID;
                 $stmtN = mysqli_prepare($conn, "
                     INSERT INTO `notifications` (user_id, type, title, message, link, is_read)
-                    VALUES (?, 'task', ?, ?, ?, 0)
+                    SELECT s.user_id, 'task', ?, ?, ?, 0
+                    FROM `group_members` gm
+                    JOIN `students` s ON s.id = gm.student_id
+                    WHERE gm.group_id = ? AND gm.student_id <> ?
                 ");
-                mysqli_stmt_bind_param($stmtN, "isss", $creatorUserID, $notifyTitle, $notifyMsg, $notifyLink);
+                mysqli_stmt_bind_param($stmtN, "sssii", $notifyTitle, $notifyMsg, $notifyLink, $activeGroupID, $studentID);
                 mysqli_stmt_execute($stmtN);
                 mysqli_stmt_close($stmtN);
             }
@@ -420,22 +378,22 @@ if (isset($_POST['confirmTask']) && $myGroup) {
     $taskID     = (int) (isset($_POST['taskID']) ? $_POST['taskID'] : 0);
     $decision   = trim(isset($_POST['decision']) ? $_POST['decision'] : '');
 
-    if ($taskID > 0 && in_array($decision, array('confirm', 'reject'), true)) {
+    if ($taskID > 0 && $decision === 'confirm') {
 
         $stmt = mysqli_prepare($conn, "
             SELECT id, title, created_by, assigned_to
             FROM `tasks`
-            WHERE id = ? AND group_id = ? AND status = 'Waiting_Confirm' AND created_by = ?
+            WHERE id = ? AND group_id = ? AND status = 'Waiting_Confirm'
             LIMIT 1
         ");
-        mysqli_stmt_bind_param($stmt, "iii", $taskID, $activeGroupID, $userID);
+        mysqli_stmt_bind_param($stmt, "ii", $taskID, $activeGroupID);
         mysqli_stmt_execute($stmt);
         $rs = mysqli_stmt_get_result($stmt);
         $taskRow = mysqli_fetch_assoc($rs);
         mysqli_stmt_close($stmt);
 
         if (!$taskRow) {
-            $flashMsg  = 'Task not found or you are not the assigner.';
+            $flashMsg  = 'Task not found, already confirmed, or you cannot confirm your own submission.';
             $flashType = 'error';
         } else {
             $taskTitle  = $taskRow['title'];
@@ -445,7 +403,7 @@ if (isset($_POST['confirmTask']) && $myGroup) {
                 $stmtU = mysqli_prepare($conn, "
                     UPDATE `tasks`
                     SET status = 'Completed', completed_at = NOW()
-                    WHERE id = ? AND group_id = ?
+                    WHERE id = ? AND group_id = ? AND status = 'Waiting_Confirm'
                 ");
                 mysqli_stmt_bind_param($stmtU, "ii", $taskID, $activeGroupID);
                 mysqli_stmt_execute($stmtU);
@@ -469,13 +427,13 @@ if (isset($_POST['confirmTask']) && $myGroup) {
                             (group_id, student_id, title, type, notes, contribution_date)
                         VALUES (?, ?, ?, 'Development', ?, CURDATE())
                     ");
-                    $note = 'Auto-recorded when task "' . $taskTitle . '" was confirmed by the assigner.';
+                    $note = 'Auto-recorded when task "' . $taskTitle . '" was confirmed by a groupmate.';
                     mysqli_stmt_bind_param($stmtC, "iiss", $activeGroupID, $assigneeID, $contribTitle, $note);
                     mysqli_stmt_execute($stmtC);
                     mysqli_stmt_close($stmtC);
                 }
 
-                $flashMsg  = 'Task confirmed and completed. +10 contribution points awarded.';
+                $flashMsg  = 'Task confirmed by a groupmate and completed. +10 contribution points awarded.';
                 $flashType = 'success';
 
                 $stmtUser = mysqli_prepare($conn, "SELECT user_id FROM `students` WHERE id = ? LIMIT 1");
@@ -730,11 +688,356 @@ if (isset($_POST['logContribution']) && $myGroup) {
     }
 }
 
+// Download all files for one milestone submission as a ZIP after checking group membership.
+if ($myGroup && isset($_GET['downloadMilestoneZip'])) {
+    $milestoneID = (int)$_GET['downloadMilestoneZip'];
+    $stmt = mysqli_prepare($conn, "SELECT m.name AS milestone_name, ms.id AS submission_id FROM `milestone_submissions` ms JOIN `milestones` m ON m.id=ms.milestone_id WHERE ms.milestone_id=? AND ms.group_id=? AND ms.project_id=? LIMIT 1");
+    $projectID = (int)$myGroup['project_id'];
+    mysqli_stmt_bind_param($stmt, "iii", $milestoneID, $activeGroupID, $projectID);
+    mysqli_stmt_execute($stmt);
+    $zipSubmission = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+
+    if ($zipSubmission && class_exists('ZipArchive')) {
+        $submissionID = (int)$zipSubmission['submission_id'];
+        $stmt = mysqli_prepare($conn, "SELECT file_name, stored_name FROM `milestone_submission_files` WHERE submission_id=? ORDER BY uploaded_at ASC, id ASC");
+        mysqli_stmt_bind_param($stmt, "i", $submissionID);
+        mysqli_stmt_execute($stmt);
+        $rsZip = mysqli_stmt_get_result($stmt);
+        $zipFiles = array();
+        while ($zipRow = mysqli_fetch_assoc($rsZip)) $zipFiles[] = $zipRow;
+        mysqli_stmt_close($stmt);
+
+        if (count($zipFiles) > 0) {
+            $tmpZip = tempnam(sys_get_temp_dir(), 'teambox_milestone_');
+            $zip = new ZipArchive();
+            if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
+                $usedNames = array();
+                foreach ($zipFiles as $zipFile) {
+                    $diskPath = __DIR__ . '/uploads/milestone_submissions/' . basename($zipFile['stored_name']);
+                    if (!is_file($diskPath)) continue;
+                    $entryName = basename($zipFile['file_name']);
+                    $base = pathinfo($entryName, PATHINFO_FILENAME);
+                    $ext = pathinfo($entryName, PATHINFO_EXTENSION);
+                    $candidate = $entryName;
+                    $number = 2;
+                    while (isset($usedNames[strtolower($candidate)])) {
+                        $candidate = $base . '_' . $number . ($ext !== '' ? '.' . $ext : '');
+                        $number++;
+                    }
+                    $usedNames[strtolower($candidate)] = true;
+                    $zip->addFile($diskPath, $candidate);
+                }
+                $zip->close();
+                if (is_file($tmpZip) && filesize($tmpZip) > 0) {
+                    $safeMilestone = preg_replace('/[^A-Za-z0-9_-]+/', '_', $zipSubmission['milestone_name']);
+                    $zipName = ($safeMilestone !== '' ? $safeMilestone : 'milestone') . '_submission.zip';
+                    header('Content-Type: application/zip');
+                    header('Content-Disposition: attachment; filename="' . $zipName . '"');
+                    header('Content-Length: ' . filesize($tmpZip));
+                    readfile($tmpZip);
+                    @unlink($tmpZip);
+                    exit;
+                }
+            }
+            if (is_file($tmpZip)) @unlink($tmpZip);
+        }
+        $flashMsg = 'There are no milestone files available for ZIP download.'; $flashType = 'error';
+    } elseif (!class_exists('ZipArchive')) {
+        $flashMsg = 'ZIP download requires the PHP zip extension.'; $flashType = 'error';
+    } else {
+        $flashMsg = 'Milestone submission was not found.'; $flashType = 'error';
+    }
+}
+
+// Download a milestone submission file after checking group membership.
+if ($myGroup && isset($_GET['downloadMilestoneFile'])) {
+    $milestoneFileID = (int)$_GET['downloadMilestoneFile'];
+    $stmt = mysqli_prepare($conn, "SELECT f.file_name, f.stored_name FROM `milestone_submission_files` f JOIN `milestone_submissions` ms ON ms.id=f.submission_id WHERE f.id=? AND ms.group_id=? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "ii", $milestoneFileID, $activeGroupID);
+    mysqli_stmt_execute($stmt);
+    $downloadFile = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    if ($downloadFile) {
+        $downloadPath = __DIR__ . '/uploads/milestone_submissions/' . basename($downloadFile['stored_name']);
+        if (is_file($downloadPath)) {
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="' . str_replace('"', '', basename($downloadFile['file_name'])) . '"');
+            header('Content-Length: ' . filesize($downloadPath));
+            readfile($downloadPath);
+            exit;
+        }
+    }
+    $flashMsg = 'Milestone file was not found.'; $flashType = 'error';
+}
+
+// Add files from selected completed tasks into a milestone draft submission.
+if ($myGroup && isset($_POST['addCompletedTaskFiles'])) {
+    $milestoneID = (int)(isset($_POST['milestoneID']) ? $_POST['milestoneID'] : 0);
+    $selectedTaskIDs = isset($_POST['completedTaskIDs']) && is_array($_POST['completedTaskIDs']) ? $_POST['completedTaskIDs'] : array();
+    $selectedTaskIDs = array_values(array_unique(array_filter(array_map('intval', $selectedTaskIDs))));
+    $projectID = (int)$myGroup['project_id'];
+
+    $stmt = mysqli_prepare($conn, "SELECT id FROM `milestones` WHERE id=? AND project_id=? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "ii", $milestoneID, $projectID);
+    mysqli_stmt_execute($stmt);
+    $validMilestone = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+
+    if (!$validMilestone || count($selectedTaskIDs) === 0) {
+        $flashMsg = 'Select at least one completed task.'; $flashType = 'error';
+    } else {
+        $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submissions` (milestone_id, project_id, group_id, status) VALUES (?, ?, ?, 'Draft') ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
+        mysqli_stmt_bind_param($stmt, "iii", $milestoneID, $projectID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $submissionID = (int)mysqli_insert_id($conn);
+        mysqli_stmt_close($stmt);
+
+        $stmt = mysqli_prepare($conn, "SELECT status FROM `milestone_submissions` WHERE id=? AND group_id=? LIMIT 1");
+        mysqli_stmt_bind_param($stmt, "ii", $submissionID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $submissionRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+
+        if (!$submissionRow || $submissionRow['status'] !== 'Draft') {
+            $flashMsg = 'Submitted milestone files are locked.'; $flashType = 'error';
+        } else {
+            $addedFiles = 0;
+            $uploadDir = __DIR__ . '/uploads/milestone_submissions/';
+            if (!is_dir($uploadDir)) @mkdir($uploadDir, 0775, true);
+
+            foreach ($selectedTaskIDs as $selectedTaskID) {
+                // Security: task must belong to this group and already be completed.
+                $stmt = mysqli_prepare($conn, "SELECT id, title FROM `tasks` WHERE id=? AND group_id=? AND status='Completed' LIMIT 1");
+                mysqli_stmt_bind_param($stmt, "ii", $selectedTaskID, $activeGroupID);
+                mysqli_stmt_execute($stmt);
+                $completedTask = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+                mysqli_stmt_close($stmt);
+                if (!$completedTask) continue;
+
+                $stmt = mysqli_prepare($conn, "SELECT id, file_name, stored_name, file_size, file_type FROM `files` WHERE task_id=? ORDER BY uploaded_at ASC, id ASC");
+                mysqli_stmt_bind_param($stmt, "i", $selectedTaskID);
+                mysqli_stmt_execute($stmt);
+                $taskFileRs = mysqli_stmt_get_result($stmt);
+                while ($taskFile = mysqli_fetch_assoc($taskFileRs)) {
+                    $sourcePath = __DIR__ . '/uploads/chat_files/' . basename($taskFile['stored_name']);
+                    if (!is_file($sourcePath)) continue;
+                    $sourceFileID = (int)$taskFile['id'];
+                    // Do not copy the same source task file into the same milestone twice.
+                    $stmtCheck = mysqli_prepare($conn, "SELECT id FROM `milestone_submission_files` WHERE submission_id=? AND source_file_id=? LIMIT 1");
+                    mysqli_stmt_bind_param($stmtCheck, "ii", $submissionID, $sourceFileID);
+                    mysqli_stmt_execute($stmtCheck);
+                    $alreadyAdded = mysqli_fetch_assoc(mysqli_stmt_get_result($stmtCheck));
+                    mysqli_stmt_close($stmtCheck);
+                    if ($alreadyAdded) continue;
+
+                    $extension = strtolower(pathinfo($taskFile['file_name'], PATHINFO_EXTENSION));
+                    $newStored = 'milestone_' . $submissionID . '_task_' . $selectedTaskID . '_file_' . $sourceFileID . '_' . str_replace('.', '', uniqid('', true)) . ($extension !== '' ? '.' . $extension : '');
+                    if (!copy($sourcePath, $uploadDir . $newStored)) continue;
+                    $displayName = $completedTask['title'] . ' - ' . $taskFile['file_name'];
+                    $stmtInsert = mysqli_prepare($conn, "INSERT IGNORE INTO `milestone_submission_files` (submission_id, uploader_id, source_task_id, source_file_id, file_name, stored_name, file_size, file_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    mysqli_stmt_bind_param($stmtInsert, "iiiissss", $submissionID, $studentID, $selectedTaskID, $sourceFileID, $displayName, $newStored, $taskFile['file_size'], $taskFile['file_type']);
+                    mysqli_stmt_execute($stmtInsert);
+                    if (mysqli_stmt_affected_rows($stmtInsert) > 0) {
+                        $addedFiles++;
+                    } else {
+                        // Another request added it first; remove the unused copied file.
+                        @unlink($uploadDir . $newStored);
+                    }
+                    mysqli_stmt_close($stmtInsert);
+                }
+                mysqli_stmt_close($stmt);
+            }
+            $flashMsg = $addedFiles > 0 ? $addedFiles . ' completed-task file(s) added to the milestone.' : 'No new files were added. The task files may already exist in this milestone.';
+            $flashType = $addedFiles > 0 ? 'success' : 'error';
+        }
+    }
+}
+
+// -------- 6.5 Milestone file upload and submission to teacher --------
+if ($myGroup && isset($_POST['uploadMilestoneFile'])) {
+    $milestoneID = (int)(isset($_POST['milestoneID']) ? $_POST['milestoneID'] : 0);
+    $validMilestone = null;
+    $stmt = mysqli_prepare($conn, "SELECT id, name, end_date FROM `milestones` WHERE id = ? AND project_id = ? LIMIT 1");
+    $projectID = (int)$myGroup['project_id'];
+    mysqli_stmt_bind_param($stmt, "ii", $milestoneID, $projectID);
+    mysqli_stmt_execute($stmt);
+    $validMilestone = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    if (!$validMilestone || !isset($_FILES['milestoneFile']) || $_FILES['milestoneFile']['error'] !== UPLOAD_ERR_OK) {
+        $flashMsg = 'Please choose a valid milestone file.'; $flashType = 'error';
+    } else {
+        $allowed = array('pdf','doc','docx','ppt','pptx','xls','xlsx','zip','png','jpg','jpeg','txt','sql','ipynb');
+        $original = basename($_FILES['milestoneFile']['name']);
+        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        if (!in_array($ext, $allowed, true) || (int)$_FILES['milestoneFile']['size'] > 20 * 1024 * 1024) {
+            $flashMsg = 'File type is not allowed or exceeds 20 MB.'; $flashType = 'error';
+        } else {
+            $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submissions` (milestone_id, project_id, group_id, status) VALUES (?, ?, ?, 'Draft') ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
+            mysqli_stmt_bind_param($stmt, "iii", $milestoneID, $projectID, $activeGroupID);
+            mysqli_stmt_execute($stmt);
+            $submissionID = (int)mysqli_insert_id($conn);
+            mysqli_stmt_close($stmt);
+            $dir = __DIR__ . '/uploads/milestone_submissions/';
+            if (!is_dir($dir)) @mkdir($dir, 0775, true);
+            $stored = 'milestone_' . $submissionID . '_' . str_replace('.', '', uniqid('', true)) . '.' . $ext;
+            if (move_uploaded_file($_FILES['milestoneFile']['tmp_name'], $dir . $stored)) {
+                $bytes = (int)$_FILES['milestoneFile']['size'];
+                $size = $bytes >= 1048576 ? round($bytes/1048576,2).' MB' : round($bytes/1024,2).' KB';
+                $type = strtoupper($ext);
+                $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submission_files` (submission_id, uploader_id, file_name, stored_name, file_size, file_type) VALUES (?, ?, ?, ?, ?, ?)");
+                mysqli_stmt_bind_param($stmt, "iissss", $submissionID, $studentID, $original, $stored, $size, $type);
+                mysqli_stmt_execute($stmt); mysqli_stmt_close($stmt);
+                $flashMsg = 'Milestone file uploaded.'; $flashType = 'success';
+            } else { $flashMsg = 'Could not save milestone file.'; $flashType = 'error'; }
+        }
+    }
+}
+if ($myGroup && isset($_POST['deleteMilestoneFile'])) {
+    $milestoneFileID = (int)(isset($_POST['milestoneFileID']) ? $_POST['milestoneFileID'] : 0);
+    $stmt = mysqli_prepare($conn, "SELECT f.stored_name FROM `milestone_submission_files` f JOIN `milestone_submissions` ms ON ms.id=f.submission_id WHERE f.id=? AND ms.group_id=? AND ms.status='Draft' LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "ii", $milestoneFileID, $activeGroupID);
+    mysqli_stmt_execute($stmt);
+    $deleteFile = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    if ($deleteFile) {
+        $stmt = mysqli_prepare($conn, "DELETE f FROM `milestone_submission_files` f JOIN `milestone_submissions` ms ON ms.id=f.submission_id WHERE f.id=? AND ms.group_id=? AND ms.status='Draft'");
+        mysqli_stmt_bind_param($stmt, "ii", $milestoneFileID, $activeGroupID);
+        mysqli_stmt_execute($stmt); $deleted = mysqli_stmt_affected_rows($stmt)>0; mysqli_stmt_close($stmt);
+        if ($deleted) {
+            $path = __DIR__ . '/uploads/milestone_submissions/' . basename($deleteFile['stored_name']);
+            if (is_file($path)) @unlink($path);
+            $flashMsg='Milestone file deleted.'; $flashType='success';
+        }
+    } else { $flashMsg='Submitted files cannot be deleted.'; $flashType='error'; }
+}
+
+if ($myGroup && isset($_POST['submitMilestone'])) {
+    $milestoneID = (int)(isset($_POST['milestoneID']) ? $_POST['milestoneID'] : 0);
+    $projectID = (int)$myGroup['project_id'];
+    $stmt = mysqli_prepare($conn, "UPDATE `milestone_submissions` ms JOIN `milestones` m ON m.id=ms.milestone_id SET ms.status='Submitted', ms.submitted_by=?, ms.submitted_at=NOW() WHERE ms.milestone_id=? AND ms.project_id=? AND ms.group_id=? AND ms.status='Draft' AND EXISTS (SELECT 1 FROM `milestone_submission_files` f WHERE f.submission_id=ms.id)");
+    mysqli_stmt_bind_param($stmt, "iiii", $studentID, $milestoneID, $projectID, $activeGroupID);
+    mysqli_stmt_execute($stmt); $ok = mysqli_stmt_affected_rows($stmt)>0; mysqli_stmt_close($stmt);
+    $flashMsg = $ok ? 'Milestone submitted to teacher.' : 'Upload at least one file, or this milestone was already submitted.';
+    $flashType = $ok ? 'success' : 'error';
+}
+// Auto-submit draft milestone files when the due date has passed. Runs when Tasks is opened/refreshed.
+if ($myGroup) {
+    $projectID = (int)$myGroup['project_id'];
+    $stmt = mysqli_prepare($conn, "UPDATE `milestone_submissions` ms JOIN `milestones` m ON m.id=ms.milestone_id SET ms.status='Auto_Submitted', ms.submitted_at=NOW() WHERE ms.project_id=? AND ms.group_id=? AND ms.status='Draft' AND m.end_date < CURDATE() AND EXISTS (SELECT 1 FROM `milestone_submission_files` f WHERE f.submission_id=ms.id)");
+    mysqli_stmt_bind_param($stmt, "ii", $projectID, $activeGroupID); mysqli_stmt_execute($stmt); mysqli_stmt_close($stmt);
+}
+
+// =========================================================
+// 6.5 Auto-assign unclaimed free tasks 48 hours before deadline
+// Includes every group member, including the team leader.
+// The member with the fewest active tasks is selected. Ties use student_id.
+// =========================================================
+if ($myGroup) {
+    $expiredFreeTasks = array();
+    $stmtAuto = mysqli_prepare($conn, "
+        SELECT id, title
+        FROM `tasks`
+        WHERE group_id = ?
+          AND assigned_to IS NULL
+          AND status = 'Pending'
+          AND TIMESTAMP(due_date, due_time) <= DATE_ADD(NOW(), INTERVAL 48 HOUR)
+        ORDER BY TIMESTAMP(due_date, due_time) ASC, id ASC
+    ");
+    mysqli_stmt_bind_param($stmtAuto, "i", $activeGroupID);
+    mysqli_stmt_execute($stmtAuto);
+    $autoRs = mysqli_stmt_get_result($stmtAuto);
+    while ($autoTask = mysqli_fetch_assoc($autoRs)) {
+        $expiredFreeTasks[] = $autoTask;
+    }
+    mysqli_stmt_close($stmtAuto);
+
+    foreach ($expiredFreeTasks as $autoTask) {
+        // Count assigned tasks that are not completed. The leader is not excluded.
+        $stmtCandidate = mysqli_prepare($conn, "
+            SELECT
+                gm.student_id,
+                s.user_id,
+                u.username,
+                COUNT(t.id) AS active_task_count
+            FROM `group_members` gm
+            JOIN `students` s ON s.id = gm.student_id
+            JOIN `users` u ON u.id = s.user_id
+            LEFT JOIN `tasks` t
+              ON t.group_id = gm.group_id
+             AND t.assigned_to = gm.student_id
+             AND t.status IN ('Pending', 'In Progress', 'Waiting_Confirm')
+            WHERE gm.group_id = ?
+            GROUP BY gm.student_id, s.user_id, u.username
+            ORDER BY active_task_count ASC, gm.student_id ASC
+            LIMIT 1
+        ");
+        mysqli_stmt_bind_param($stmtCandidate, "i", $activeGroupID);
+        mysqli_stmt_execute($stmtCandidate);
+        $candidateRs = mysqli_stmt_get_result($stmtCandidate);
+        $candidate = mysqli_fetch_assoc($candidateRs);
+        mysqli_stmt_close($stmtCandidate);
+
+        if ($candidate) {
+            $candidateStudentID = (int)$candidate['student_id'];
+            $candidateUserID = (int)$candidate['user_id'];
+            $autoTaskID = (int)$autoTask['id'];
+
+            // Atomic update prevents two page requests assigning the same task twice.
+            $stmtAssign = mysqli_prepare($conn, "
+                UPDATE `tasks`
+                SET assigned_to = ?, status = 'Pending'
+                WHERE id = ?
+                  AND group_id = ?
+                  AND assigned_to IS NULL
+                  AND status = 'Pending'
+            ");
+            mysqli_stmt_bind_param($stmtAssign, "iii", $candidateStudentID, $autoTaskID, $activeGroupID);
+            mysqli_stmt_execute($stmtAssign);
+            $wasAssigned = mysqli_stmt_affected_rows($stmtAssign) > 0;
+            mysqli_stmt_close($stmtAssign);
+
+            if ($wasAssigned) {
+                $notifyTitle = 'Free Task Automatically Assigned';
+                $notifyMsg = 'The free task "' . $autoTask['title'] . '" was still unclaimed 48 hours before its deadline, so it was assigned to you because you had the fewest active tasks.';
+                $notifyLink = 'student_task.php?group_id=' . $activeGroupID;
+                $stmtNotify = mysqli_prepare($conn, "
+                    INSERT INTO `notifications` (user_id, type, title, message, link, is_read)
+                    VALUES (?, 'task', ?, ?, ?, 0)
+                ");
+                mysqli_stmt_bind_param($stmtNotify, "isss", $candidateUserID, $notifyTitle, $notifyMsg, $notifyLink);
+                mysqli_stmt_execute($stmtNotify);
+                mysqli_stmt_close($stmtNotify);
+
+                $projectID = (int)$myGroup['project_id'];
+                $detail = 'automatically assigned free task "' . $autoTask['title'] . '" to ' . $candidate['username'] . ' 48 hours before deadline';
+                $stmtActivity = mysqli_prepare($conn, "
+                    INSERT INTO `activities` (project_id, group_id, actor_id, action, detail)
+                    VALUES (?, ?, ?, 'assigned', ?)
+                ");
+                mysqli_stmt_bind_param($stmtActivity, "iiis", $projectID, $activeGroupID, $userID, $detail);
+                mysqli_stmt_execute($stmtActivity);
+                mysqli_stmt_close($stmtActivity);
+            }
+        }
+    }
+}
+
 // =========================================================
 // 7. 拎 group 資料
 // =========================================================
 $groupMembers = array();
 $groupTasks   = array();
+$openTasks    = array();
+$freeClaimTasks = array();
+$waitingTasks = array();
+$activeTasks = array();
+$displayOpenTasks = array();
+$leaderMyTasks = array();
+$leaderOtherTasks = array();
+$teamInProgressTasks = array();
+$personalWorkspaceTasks = array();
+$completedTasks = array();
 $taskFiles    = array();
 $progress     = array('total' => 0, 'pending' => 0, 'in_progress' => 0, 'waiting' => 0, 'completed' => 0, 'pct' => 0);
 
@@ -803,6 +1106,61 @@ if ($myGroup) {
     }
     mysqli_stmt_close($stmt);
 
+    $openTasks = array();
+    $freeClaimTasks = array();
+    $waitingTasks = array();
+    $activeTasks = array();
+    $completedTasks = array();
+    foreach ($groupTasks as $taskItem) {
+        if ($taskItem['status'] === 'Completed') {
+            $completedTasks[] = $taskItem;
+        } elseif (empty($taskItem['assigned_to'])) {
+            $freeClaimTasks[] = $taskItem;
+            $openTasks[] = $taskItem;
+        } elseif ($taskItem['status'] === 'Waiting_Confirm') {
+            $waitingTasks[] = $taskItem;
+            $openTasks[] = $taskItem;
+        } else {
+            $activeTasks[] = $taskItem;
+            $openTasks[] = $taskItem;
+        }
+    }
+    $teamInProgressTasks = array();
+    foreach ($groupTasks as $workspaceTask) {
+        if (!empty($workspaceTask['assigned_to']) && in_array($workspaceTask['status'], array('Pending', 'In Progress'), true)) {
+            $teamInProgressTasks[] = $workspaceTask;
+        }
+    }
+
+    // My Task Workspace contains free tasks, the current user's own assigned tasks,
+    // and leader-only waiting confirmation items. Other members' active tasks are
+    // shown separately in Team Tasks In Progress.
+    $personalWorkspaceTasks = array();
+    foreach ($freeClaimTasks as $workspaceTask) $personalWorkspaceTasks[] = $workspaceTask;
+    foreach ($activeTasks as $workspaceTask) {
+        if ((int)$workspaceTask['assigned_to'] === $studentID) $personalWorkspaceTasks[] = $workspaceTask;
+    }
+    foreach ($waitingTasks as $workspaceTask) {
+        if ((int)$workspaceTask['assigned_to'] !== $studentID) $personalWorkspaceTasks[] = $workspaceTask;
+    }
+    $displayOpenTasks = $personalWorkspaceTasks;
+    $leaderMyTasks = array();
+    $leaderOtherTasks = array();
+    if ($isLeader) {
+        $leaderFreeClaimTasks = array();
+        foreach ($displayOpenTasks as $workspaceTask) {
+            if (empty($workspaceTask['assigned_to'])) {
+                // The team leader can see and claim free tasks too.
+                $leaderFreeClaimTasks[] = $workspaceTask;
+            } elseif ((int)$workspaceTask['assigned_to'] === $studentID) {
+                $leaderMyTasks[] = $workspaceTask;
+            } elseif ($workspaceTask['status'] === 'Waiting_Confirm') {
+                $leaderOtherTasks[] = $workspaceTask;
+            }
+        }
+        $displayOpenTasks = array_merge($leaderFreeClaimTasks, $leaderMyTasks, $leaderOtherTasks);
+    }
+
     if ($progress['total'] > 0) {
         $progress['pct'] = (int) round($progress['completed'] / $progress['total'] * 100);
     }
@@ -842,6 +1200,20 @@ if ($myGroup) {
             $taskFiles[(int)$row['task_id']][] = $row;
         }
         mysqli_stmt_close($stmt);
+    }
+}
+
+// Milestones and team submissions shown above My Task Workspace.
+$projectMilestones = array();
+$milestoneFiles = array();
+if ($myGroup) {
+    $projectID = (int)$myGroup['project_id'];
+    $stmt = mysqli_prepare($conn, "SELECT m.id, m.name, m.start_date, m.end_date, ms.id AS submission_id, ms.status AS submission_status, ms.submitted_at FROM `milestones` m LEFT JOIN `milestone_submissions` ms ON ms.milestone_id=m.id AND ms.group_id=? WHERE m.project_id=? ORDER BY m.start_date, m.id");
+    mysqli_stmt_bind_param($stmt, "ii", $activeGroupID, $projectID); mysqli_stmt_execute($stmt);
+    $rs = mysqli_stmt_get_result($stmt); while ($row=mysqli_fetch_assoc($rs)) $projectMilestones[]=$row; mysqli_stmt_close($stmt);
+    foreach ($projectMilestones as $pm) if (!empty($pm['submission_id'])) {
+        $sid=(int)$pm['submission_id']; $stmt=mysqli_prepare($conn,"SELECT id,file_name,file_size,file_type,uploaded_at FROM `milestone_submission_files` WHERE submission_id=? ORDER BY uploaded_at DESC");
+        mysqli_stmt_bind_param($stmt,"i",$sid); mysqli_stmt_execute($stmt); $rs=mysqli_stmt_get_result($stmt); while($f=mysqli_fetch_assoc($rs))$milestoneFiles[$sid][]=$f; mysqli_stmt_close($stmt);
     }
 }
 
@@ -892,34 +1264,7 @@ if (!function_exists('timeAgo')) {
     }
 }
 ?>
-<?php
-// Contribution history and confirmation progress.
-$contributionHistory = array();
-if ($myGroup) {
-    $stmt = mysqli_prepare($conn, "
-        SELECT c.*, u.username AS student_name,
-               COUNT(DISTINCT cv.id) AS total_votes,
-               SUM(cv.vote = 'agree') AS agree_votes,
-               SUM(cv.vote = 'disagree') AS disagree_votes,
-               (SELECT COUNT(*) FROM `group_members` gm2 WHERE gm2.group_id = c.group_id) - 1 AS required_votes,
-               MAX(CASE WHEN cv.voter_student_id = ? THEN cv.vote END) AS my_vote,
-               GROUP_CONCAT(DISTINCT CONCAT_WS('::', f.id, f.file_name, f.file_type, f.file_size) ORDER BY f.uploaded_at DESC SEPARATOR '||') AS attached_files
-        FROM `contributions` c
-        JOIN `students` s ON s.id = c.student_id
-        JOIN `users` u ON u.id = s.user_id
-        LEFT JOIN `contribution_votes` cv ON cv.contribution_id = c.id
-        LEFT JOIN `files` f ON f.contribution_id = c.id
-        WHERE c.group_id = ?
-        GROUP BY c.id
-        ORDER BY c.created_at DESC
-    ");
-    mysqli_stmt_bind_param($stmt, "ii", $studentID, $activeGroupID);
-    mysqli_stmt_execute($stmt);
-    $rs = mysqli_stmt_get_result($stmt);
-    while ($row = mysqli_fetch_assoc($rs)) $contributionHistory[] = $row;
-    mysqli_stmt_close($stmt);
-}
-?>
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -1727,6 +2072,10 @@ if ($myGroup) {
         .vote-actions { display:flex; gap:10px; margin-top:12px; flex-wrap:wrap; }
         .vote-btn { border:1px solid #245889; background:#fff; color:#245889; padding:8px 14px; border-radius:7px; cursor:pointer; font-weight:600; }
         .vote-btn:hover, .vote-btn.selected { background:#245889; color:#fff; }
+
+        .task-subsection-heading{margin:26px 0 14px;padding:12px 15px;border-radius:9px;background:#f4f6f8;border-left:5px solid #245889;display:flex;align-items:center;justify-content:space-between;gap:12px}
+        .task-subsection-heading:first-child{margin-top:0}.task-subsection-heading h3{margin:0;font-size:18px}.task-subsection-heading span{min-width:28px;height:28px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;border-radius:14px;background:#245889;color:#fff;font-size:12px;font-weight:bold}
+        .task-subsection-heading.free-heading{background:#edf6ff;border-left-color:#245889}.task-subsection-heading.waiting-heading{background:#fff8e1;border-left-color:#e0a030}.task-subsection-heading.waiting-heading span{background:#e0a030}.task-subsection-heading.active-heading{background:#f3f5f3;border-left-color:#2e7d4f}.task-subsection-heading.active-heading span{background:#2e7d4f}
         @media (max-width: 1100px) {
             .summary-grid { grid-template-columns: repeat(3, 1fr); }
         }
@@ -1766,6 +2115,11 @@ if ($myGroup) {
             .confirm-actions { width: 100%; }
             .confirm-yes-btn, .confirm-no-btn { flex: 1; }
         }
+
+        .teacher-submission{padding:0;margin-bottom:25px;background:#fff;border-radius:15px;box-shadow:0 3px 12px rgba(0,0,0,.1);overflow:hidden}.teacher-submission-toggle{width:100%;padding:22px 28px;background:#fff;border:0;display:flex;justify-content:space-between;align-items:center;font-size:23px;font-weight:bold;cursor:pointer;text-align:left}.teacher-submission-toggle:hover{background:#fafafa}.teacher-submission-toggle .arrow{transition:transform .2s}.teacher-submission-toggle[aria-expanded="true"] .arrow{transform:rotate(180deg)}.teacher-submission-body{display:none;padding:0 28px 28px}.teacher-submission-body.open{display:block}.milestone-submit-card{padding:18px;margin-top:14px;border:1px solid #ddd;border-left:5px solid #245889;border-radius:10px;background:#fafafa}.milestone-submit-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.milestone-submit-head h3{margin-bottom:5px}.milestone-status{padding:6px 10px;border-radius:15px;background:#eee;font-size:12px;font-weight:bold}.milestone-status.Submitted,.milestone-status.Auto_Submitted{background:#dff5e5;color:#146c2e}.milestone-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}.milestone-file-list{margin-top:12px;list-style:none}.milestone-file-list li{padding:8px 10px;margin-top:6px;background:#fff;border-radius:7px;border:1px solid #e5e5e5}.milestone-submit-btn{height:38px;padding:0 14px;border:2px solid #245889;border-radius:7px;background:#245889;color:#fff;font-weight:bold;cursor:pointer}.milestone-submit-btn:disabled{background:#aaa;border-color:#aaa;cursor:not-allowed}
+        .milestone-file-list li{display:flex!important;align-items:center;gap:10px}.milestone-file-link{flex:1;min-width:0;color:#175196;font-weight:600;text-decoration:none;overflow-wrap:anywhere}.milestone-file-link:hover{text-decoration:underline}.milestone-file-meta{color:#777;font-size:12px;white-space:nowrap}.milestone-delete-form{margin-left:auto}.milestone-delete-btn{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0 0 3px;background:#fff;color:#c62828;border:1.5px solid #c62828;border-radius:6px;font-size:20px;font-weight:bold;line-height:1;cursor:pointer}.milestone-delete-btn:hover{color:#fff;background:#c62828}.milestone-instant-upload input[type=file]{display:none}
+        .milestone-status-actions{display:flex;align-items:center;gap:8px}.milestone-zip-btn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:#245889;background:#fff;border:1.5px solid #245889;border-radius:8px;text-decoration:none;font-size:19px;font-weight:bold;line-height:1}.milestone-zip-btn:hover{color:#fff;background:#245889}.milestone-zip-btn svg{width:18px;height:18px;fill:currentColor}
+        .milestone-task-btn{height:36px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;background:#fff;color:#245889;border:2px solid #245889;border-radius:8px;font-size:13px;font-weight:bold;cursor:pointer}.milestone-task-btn:hover{color:#fff;background:#245889}.milestone-task-modal{position:fixed;inset:0;z-index:1400;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.58)}.milestone-task-modal.open{display:flex}.milestone-task-dialog{width:min(620px,100%);max-height:82vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3)}.milestone-task-dialog-head{padding:18px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e4e6e9}.milestone-task-dialog-head h3{margin:0}.milestone-task-close{width:34px;height:34px;border:0;border-radius:7px;background:#eee;font-size:22px;cursor:pointer}.milestone-task-list{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:9px}.milestone-task-choice{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #dde1e5;border-radius:9px;cursor:pointer}.milestone-task-choice:hover{background:#f7faff}.milestone-task-choice input{margin-top:3px}.milestone-task-choice strong{display:block;margin-bottom:4px}.milestone-task-choice small{color:#777}.milestone-task-file-count{margin-left:auto;white-space:nowrap;color:#245889;font-size:12px;font-weight:bold}.milestone-task-dialog-actions{padding:14px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #e4e6e9}
     </style>
 </head>
 
@@ -1821,6 +2175,7 @@ if ($myGroup) {
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link active">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
+        <a href="student_tools.php" class="nav-link">Tools</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
         <a href="student_notifications.php" class="nav-link">Notifications</a>
@@ -1870,9 +2225,9 @@ if ($myGroup) {
                 </p>
             </div>
 
-            <button type="button" class="create-task-btn" onclick="openCreateTaskModal()">
-                + Create Task
-            </button>
+            <?php if ($isLeader): ?>
+                <button type="button" class="create-task-btn" onclick="openCreateTaskModal()">+ Create Task</button>
+            <?php endif; ?>
         </section>
 
     <?php if (count($myGroups) > 1): ?>
@@ -1925,7 +2280,7 @@ if ($myGroup) {
             <div class="summary-card">
                 <h2>Waiting Confirm</h2>
                 <p class="summary-number"><?php echo $progress['waiting']; ?></p>
-                <p class="summary-description">Awaiting assigner confirmation</p>
+                <p class="summary-description">Awaiting one groupmate confirmation</p>
             </div>
             <div class="summary-card">
                 <h2>Completed</h2>
@@ -2001,104 +2356,81 @@ if ($myGroup) {
             </form>
         </section>
 
-        <section class="task-section contribution-history">
-            <div class="section-heading"><h2>Contribution Log History</h2></div>
-            <?php if (count($contributionHistory) === 0): ?>
-                <p class="muted">No contribution records yet.</p>
-            <?php else: ?>
-                <div class="history-list">
-                    <?php foreach ($contributionHistory as $log): ?>
-                        <?php
-                        $isOwner = ((int)$log['student_id'] === $studentID);
-                        $requiredVotes = max(0, (int)$log['required_votes']);
-                        $totalVotes = (int)$log['total_votes'];
-                        $agreeVotes = (int)$log['agree_votes'];
-                        $disagreeVotes = (int)$log['disagree_votes'];
-                        $historyFiles = array();
-                        if (!empty($log['attached_files'])) {
-                            foreach (explode('||', $log['attached_files']) as $packedFile) {
-                                $parts = explode('::', $packedFile, 4);
-                                if (count($parts) === 4) $historyFiles[] = array('id'=>(int)$parts[0], 'name'=>$parts[1], 'type'=>$parts[2], 'size'=>$parts[3]);
-                            }
-                        }
-                        ?>
-                        <article class="history-card">
-                            <div class="history-head">
-                                <div>
-                                    <h3><?php echo htmlspecialchars($log['title']); ?></h3>
-                                    <div class="history-meta">
-                                        <?php echo htmlspecialchars($log['student_name']); ?> ·
-                                        <?php echo htmlspecialchars($log['type']); ?> ·
-                                        <?php echo htmlspecialchars($log['contribution_date']); ?>
-                                    </div>
-                                </div>
-                                <span class="status-badge status-<?php echo htmlspecialchars($log['confirmation_status']); ?>">
-                                <?php echo htmlspecialchars($log['confirmation_status']); ?> ·
-                                <?php echo (int)$log['points_awarded']; ?> points
-                            </span>
-                            </div>
-                            <?php if (trim((string)$log['notes']) !== ''): ?>
-                                <p><?php echo nl2br(htmlspecialchars($log['notes'])); ?></p>
-                            <?php endif; ?>
-                            <?php if (count($historyFiles) > 0): ?>
-                                <div class="history-attachments">
-                                    <h4>Attached File<?php echo count($historyFiles) > 1 ? 's' : ''; ?></h4>
-                                    <?php foreach ($historyFiles as $historyFile): ?>
-                                        <div class="history-file-row">
-                                            <div class="history-file-info">
-                                                <span class="file-type"><?php echo htmlspecialchars($historyFile['type']); ?></span>
-                                                <span class="history-file-name"><?php echo htmlspecialchars($historyFile['name']); ?></span>
-                                                <span class="muted small"><?php echo htmlspecialchars($historyFile['size']); ?></span>
-                                            </div>
-                                            <a class="history-download-btn" href="download_file.php?id=<?php echo (int)$historyFile['id']; ?>">Download</a>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
-                            <div class="vote-summary" style="margin-top:12px;">
-                                Confirmed <?php echo $totalVotes; ?>/<?php echo $requiredVotes; ?> ·
-                                Agree <?php echo $agreeVotes; ?> · Disagree <?php echo $disagreeVotes; ?>
-                            </div>
-                            <?php if (!$isOwner && $log['confirmation_status'] === 'Pending'): ?>
-                                <form method="post" class="vote-actions">
-                                    <input type="hidden" name="contributionID" value="<?php echo (int)$log['id']; ?>">
-                                    <button type="submit" name="voteContribution" value="1"
-                                            class="vote-btn <?php echo $log['my_vote'] === 'agree' ? 'selected' : ''; ?>"
-                                            onclick="this.form.vote.value='agree'">Agree</button>
-                                    <button type="submit" name="voteContribution" value="1"
-                                            class="vote-btn <?php echo $log['my_vote'] === 'disagree' ? 'selected' : ''; ?>"
-                                            onclick="this.form.vote.value='disagree'">Disagree</button>
-                                    <input type="hidden" name="vote" value="">
-                                </form>
-                            <?php elseif ($isOwner && $log['confirmation_status'] === 'Pending'): ?>
-                                <p class="muted small">Waiting for every other groupmate to confirm.</p>
-                            <?php endif; ?>
-                        </article>
+    <?php if (count($projectMilestones) > 0): ?>
+        <section class="teacher-submission">
+            <button type="button" class="teacher-submission-toggle" id="teacherSubmissionToggle" aria-expanded="false" aria-controls="teacherSubmissionBody"><span>Submission to Teacher <small style="display:block;font-size:13px;font-weight:normal;color:#666;margin-top:4px;">Milestones &amp; Phases</small></span><span class="arrow">▼</span></button>
+            <div class="teacher-submission-body" id="teacherSubmissionBody">
+                <?php foreach ($projectMilestones as $pm): ?>
+                    <?php $sid=(int)$pm['submission_id']; $msFiles=isset($milestoneFiles[$sid])?$milestoneFiles[$sid]:array(); $submitted=in_array($pm['submission_status'],array('Submitted','Auto_Submitted'),true); ?>
+                    <div class="milestone-submit-card">
+                        <div class="milestone-submit-head"><div><h3><?php echo htmlspecialchars($pm['name']); ?></h3><p class="muted"><?php echo date('d M Y',strtotime($pm['start_date'])); ?> to <?php echo date('d M Y',strtotime($pm['end_date'])); ?></p></div><div class="milestone-status-actions"><span class="milestone-status <?php echo htmlspecialchars($pm['submission_status'] ?: 'Draft'); ?>"><?php echo htmlspecialchars($pm['submission_status'] ?: 'Not submitted'); ?></span><?php if (count($msFiles)>0): ?><a class="milestone-zip-btn" href="student_task.php?group_id=<?php echo $activeGroupID; ?>&downloadMilestoneZip=<?php echo (int)$pm['id']; ?>" title="Download all milestone files as ZIP" aria-label="Download all milestone files as ZIP"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v8h3l-4 4-4-4h3V3zm-6 14h14v4H5v-4zm2 2h10v-1H7v1z"/></svg></a><?php endif; ?></div></div>
+                        <?php if (count($msFiles)>0): ?><ul class="milestone-file-list"><?php foreach($msFiles as $mf): ?><li><a class="milestone-file-link" href="student_task.php?group_id=<?php echo $activeGroupID; ?>&downloadMilestoneFile=<?php echo (int)$mf['id']; ?>"><?php echo htmlspecialchars($mf['file_name']); ?></a><span class="milestone-file-meta"><?php echo htmlspecialchars($mf['file_size']); ?> · <?php echo date('d M Y H:i',strtotime($mf['uploaded_at'])); ?></span><?php if (!$submitted): ?><form method="post" class="milestone-delete-form" onsubmit="return confirm('Delete this milestone file?');"><input type="hidden" name="milestoneFileID" value="<?php echo (int)$mf['id']; ?>"><button type="submit" name="deleteMilestoneFile" class="milestone-delete-btn" title="Delete file">−</button></form><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
+                        <div class="milestone-actions">
+                            <?php if (!$submitted): ?>
+                                <form method="post" enctype="multipart/form-data" class="milestone-instant-upload"><input type="hidden" name="milestoneID" value="<?php echo (int)$pm['id']; ?>"><input type="hidden" name="uploadMilestoneFile" value="1"><label class="upload-btn">Upload File<input type="file" name="milestoneFile" required onchange="if(this.files.length){this.form.submit();}"></label></form><button type="button" class="milestone-task-btn" data-milestone-id="<?php echo (int)$pm['id']; ?>" data-milestone-name="<?php echo htmlspecialchars($pm['name'], ENT_QUOTES, 'UTF-8'); ?>">Add Completed Task</button>
+                                <form method="post" style="margin-left:auto;" onsubmit="return confirm('Submit this milestone to the teacher?');"><input type="hidden" name="milestoneID" value="<?php echo (int)$pm['id']; ?>"><button class="milestone-submit-btn" type="submit" name="submitMilestone" <?php echo count($msFiles)===0?'disabled':''; ?>>Submission to Teacher</button></form>
+                            <?php else: ?><span class="muted">Submitted <?php echo $pm['submitted_at']?date('d M Y H:i',strtotime($pm['submitted_at'])):''; ?>. Files are locked.</span><?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+                <p class="muted" style="margin-top:14px;">If the deadline passes with uploaded draft files, the system automatically submits them when this Tasks page is opened or refreshed.</p>
+            </div>
+        </section>
+    <?php endif; ?>
+
+        <div class="milestone-task-modal" id="milestoneTaskModal" role="dialog" aria-modal="true" aria-labelledby="milestoneTaskModalTitle">
+            <form method="post" class="milestone-task-dialog" id="milestoneTaskForm">
+                <input type="hidden" name="addCompletedTaskFiles" value="1">
+                <input type="hidden" name="milestoneID" id="milestoneTaskID" value="">
+                <div class="milestone-task-dialog-head"><div><h3 id="milestoneTaskModalTitle">Add Completed Task Files</h3><p class="muted" id="milestoneTaskName"></p></div><button type="button" class="milestone-task-close" id="milestoneTaskClose" aria-label="Close">&times;</button></div>
+                <div class="milestone-task-list">
+                    <?php if (count($completedTasks) === 0): ?><p class="muted">No completed tasks are available.</p><?php endif; ?>
+                    <?php foreach ($completedTasks as $completedChoice): ?>
+                        <?php $choiceFiles=isset($taskFiles[(int)$completedChoice['id']])?$taskFiles[(int)$completedChoice['id']]:array(); ?>
+                        <label class="milestone-task-choice">
+                            <input type="checkbox" name="completedTaskIDs[]" value="<?php echo (int)$completedChoice['id']; ?>" <?php echo count($choiceFiles)===0?'disabled':''; ?>>
+                            <span><strong><?php echo htmlspecialchars($completedChoice['title']); ?></strong><small>Completed by <?php echo htmlspecialchars($completedChoice['owner_name'] ?: 'Unknown'); ?><?php echo $completedChoice['completed_at']?' · '.htmlspecialchars($completedChoice['completed_at']):''; ?></small></span>
+                            <span class="milestone-task-file-count"><?php echo count($choiceFiles); ?> file(s)</span>
+                        </label>
                     <?php endforeach; ?>
                 </div>
-            <?php endif; ?>
-        </section>
+                <div class="milestone-task-dialog-actions"><button type="button" class="cancel-btn" id="milestoneTaskCancel">Cancel</button><button type="submit" class="submit-btn">Add Selected Files</button></div>
+            </form>
+        </div>
 
         <section class="task-section">
             <div class="section-heading">
-                <h2>Assigned Task List</h2>
+                <h2>My Task Workspace</h2>
             </div>
 
-            <?php if (count($groupTasks) === 0): ?>
-                <p class="muted">No tasks yet. Click <strong>+ Create Task</strong> to add one.</p>
+            <?php if (count($displayOpenTasks) === 0): ?>
+                <p class="muted"><?php echo $isLeader ? 'No assigned tasks or submitted tasks waiting for confirmation.' : 'No open tasks.'; ?></p>
             <?php endif; ?>
 
             <div class="task-list">
-                <?php foreach ($groupTasks as $t): ?>
+                <?php foreach ($displayOpenTasks as $taskIndex => $t): ?>
                     <?php
                     $taskId       = (int)$t['id'];
-                    $isMyTask     = ((int)$t['assigned_to'] === $studentID);
+                    $isFreeTask   = empty($t['assigned_to']);
+                    $isMyTask     = (!$isFreeTask && (int)$t['assigned_to'] === $studentID);
                     $isCreator    = ((int)$t['created_by'] === $userID);
                     $isCompleted  = ($t['status'] === 'Completed');
                     $isWaiting    = ($t['status'] === 'Waiting_Confirm');
                     $filesForTask = isset($taskFiles[$taskId]) ? $taskFiles[$taskId] : array();
                     $fileCount    = count($filesForTask);
                     ?>
+                    <?php if ($taskId === (isset($freeClaimTasks[0]['id']) ? (int)$freeClaimTasks[0]['id'] : -1)): ?>
+                        <div class="task-subsection-heading free-heading"><h3>Free Claim Tasks <small style="display:block;font-size:12px;font-weight:normal;margin-top:4px;">If still unclaimed 48 hours before the deadline, the system assigns it to the group member with the fewest active tasks, including the team leader.</small></h3><span><?php echo count($freeClaimTasks); ?></span></div>
+                    <?php endif; ?>
+                    <?php if ($taskId === (isset($waitingTasks[0]['id']) ? (int)$waitingTasks[0]['id'] : -1)): ?>
+                        <div class="task-subsection-heading waiting-heading"><h3>Waiting for Confirmation</h3><span><?php echo count($waitingTasks); ?></span></div>
+                    <?php endif; ?>
+                    <?php if ($isLeader && $taskId === (isset($leaderMyTasks[0]['id']) ? (int)$leaderMyTasks[0]['id'] : -1)): ?>
+                        <div class="task-subsection-heading active-heading"><h3>My Assigned Tasks</h3><span><?php echo count($leaderMyTasks); ?></span></div>
+                    <?php endif; ?>
+                    <?php if ($isLeader && $taskId === (isset($leaderOtherTasks[0]['id']) ? (int)$leaderOtherTasks[0]['id'] : -1)): ?>
+                        <div class="task-subsection-heading waiting-heading"><h3>Team Task Management - Waiting for Confirmation</h3><span><?php echo count($leaderOtherTasks); ?></span></div>
+                    <?php endif; ?>
                     <article class="task-card <?php echo $isWaiting ? 'waiting' : ''; ?>">
                         <div class="task-top">
                             <div class="task-title">
@@ -2114,7 +2446,7 @@ if ($myGroup) {
                             <div class="detail-box">
                                 <h4>Assigned To</h4>
                                 <p>
-                                    <?php echo htmlspecialchars($t['owner_name'] ?: '—'); ?>
+                                    <?php echo $isFreeTask ? 'Free to claim' : htmlspecialchars($t['owner_name'] ?: '—'); ?>
                                     <?php if ($isMyTask): ?>
                                         <span style="color:#176b2c; font-weight:600;">(you)</span>
                                     <?php endif; ?>
@@ -2124,7 +2456,7 @@ if ($myGroup) {
                                 <h4>Created By</h4>
                                 <p>
                                     <?php echo htmlspecialchars($t['creator_name'] ?: '—'); ?>
-                                    <?php if ($isCreator): ?>
+                                    <?php if ($isLeader): ?>
                                         <span style="color:#245889; font-weight:600;">(you)</span>
                                     <?php endif; ?>
                                 </p>
@@ -2140,6 +2472,19 @@ if ($myGroup) {
                                 </span>
                             </div>
                         </div>
+
+                        <?php if ($isFreeTask && !$isWaiting && !$isCompleted): ?>
+                            <div class="my-progress">
+                                <div class="progress-row">
+                                    <h4>This task is open to all group members, including the team leader.</h4>
+                                    <form method="post" style="margin:0;" onsubmit="return confirm('Claim this task? Other members will no longer be able to claim it.');">
+                                        <input type="hidden" name="claimTask" value="1">
+                                        <input type="hidden" name="taskID" value="<?php echo $taskId; ?>">
+                                        <button type="submit" class="complete-btn">Claim Task</button>
+                                    </form>
+                                </div>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="task-files">
                             <div class="task-files-head">
@@ -2225,6 +2570,13 @@ if ($myGroup) {
 
                         <?php if ($isMyTask && !$isWaiting && !$isCompleted): ?>
                             <div class="my-progress">
+                                <?php if ($t['status'] === 'Pending'): ?>
+                                    <form method="post" style="margin-bottom:10px;">
+                                        <input type="hidden" name="startTask" value="1">
+                                        <input type="hidden" name="taskID" value="<?php echo $taskId; ?>">
+                                        <button type="submit" class="complete-btn">Start Task</button>
+                                    </form>
+                                <?php endif; ?>
                                 <div class="progress-row">
                                     <h4>Mark My Progress</h4>
 
@@ -2238,43 +2590,18 @@ if ($myGroup) {
                                 </div>
                             </div>
 
-                        <?php elseif ($isWaiting): ?>
-                            <?php if ($isCreator): ?>
-                                <div class="waiting-box">
-                                    <div class="waiting-text">
-                                        <span class="waiting-icon">?</span>
-                                        Assignee submitted this task. Confirm completion?
-                                    </div>
-
-                                    <div class="confirm-actions">
-                                        <form method="post" style="margin: 0;">
-                                            <input type="hidden" name="confirmTask" value="1">
-                                            <input type="hidden" name="taskID" value="<?php echo $taskId; ?>">
-                                            <input type="hidden" name="decision" value="confirm">
-                                            <button type="submit" class="confirm-yes-btn">
-                                                ✓ Confirm +10
-                                            </button>
-                                        </form>
-
-                                        <form method="post" style="margin: 0;"
-                                              onsubmit="return confirm('Reject this task? The assignee will need to redo it.');">
-                                            <input type="hidden" name="confirmTask" value="1">
-                                            <input type="hidden" name="taskID" value="<?php echo $taskId; ?>">
-                                            <input type="hidden" name="decision" value="reject">
-                                            <button type="submit" class="confirm-no-btn">
-                                                ✕ Reject
-                                            </button>
-                                        </form>
-                                    </div>
+                        <?php elseif ($isWaiting && !$isMyTask): ?>
+                            <div class="waiting-box">
+                                <div class="waiting-text"><span class="waiting-icon">?</span>A groupmate submitted this task. One confirmation will complete it.</div>
+                                <div class="confirm-actions">
+                                    <form method="post" style="margin:0;" onsubmit="return confirm('Confirm this groupmate completed the task?');">
+                                        <input type="hidden" name="confirmTask" value="1">
+                                        <input type="hidden" name="taskID" value="<?php echo $taskId; ?>">
+                                        <input type="hidden" name="decision" value="confirm">
+                                        <button type="submit" class="confirm-yes-btn">✓ Confirm +10</button>
+                                    </form>
                                 </div>
-                            <?php else: ?>
-                                <div class="waiting-box">
-                                    <div class="waiting-text">
-                                        <span class="waiting-icon">⏳</span>
-                                        Waiting for the assigner to confirm your completion.
-                                    </div>
-                                </div>
-                            <?php endif; ?>
+                            </div>
 
                         <?php elseif ($isCompleted && $isMyTask): ?>
                             <div class="completed-banner">
@@ -2287,6 +2614,57 @@ if ($myGroup) {
                     </article>
                 <?php endforeach; ?>
             </div>
+        </section>
+
+        <section class="task-section">
+            <div class="section-heading"><h2>Team Tasks In Progress</h2></div>
+            <?php if (count($teamInProgressTasks) === 0): ?>
+                <p class="muted">No team tasks are currently assigned or in progress.</p>
+            <?php else: ?>
+                <div class="task-list">
+                    <?php foreach ($teamInProgressTasks as $t): ?>
+                        <?php $teamTaskIsMine = ((int)$t['assigned_to'] === $studentID); ?>
+                        <article class="task-card">
+                            <div class="task-top">
+                                <div class="task-title">
+                                    <h3><?php echo htmlspecialchars($t['title']); ?><?php if ($teamTaskIsMine): ?> <span class="role-badge badge-groupmate">My Task</span><?php endif; ?></h3>
+                                    <p><?php echo htmlspecialchars($t['description'] ?: '—'); ?></p>
+                                </div>
+                                <span class="task-status <?php echo statusClass($t['status']); ?>"><?php echo htmlspecialchars(statusLabel($t['status'])); ?></span>
+                            </div>
+                            <div class="task-details">
+                                <div class="detail-box"><h4>Assigned To</h4><p><?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?></p></div>
+                                <div class="detail-box"><h4>Deadline</h4><p><?php echo $t['due_date'] ? date('d M Y', strtotime($t['due_date'])) . (!empty($t['due_time']) ? ' ' . date('H:i', strtotime($t['due_time'])) : '') : '—'; ?></p></div>
+                                <div class="detail-box"><h4>Priority</h4><span class="priority <?php echo priorityClass($t['priority']); ?>"><?php echo htmlspecialchars($t['priority']); ?></span></div>
+                                <div class="detail-box"><h4>Status</h4><p><?php echo htmlspecialchars(statusLabel($t['status'])); ?></p></div>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <section class="task-section">
+            <div class="section-heading"><h2>Team Completed Tasks</h2></div>
+            <?php if (count($completedTasks) === 0): ?>
+                <p class="muted">No completed tasks yet.</p>
+            <?php else: ?>
+                <div class="task-list">
+                    <?php foreach ($completedTasks as $t): ?>
+                        <?php $completedIsMine = ((int)$t['assigned_to'] === $studentID); ?>
+                        <article class="task-card">
+                            <div class="task-top">
+                                <div class="task-title"><h3><?php echo htmlspecialchars($t['title']); ?><?php if ($completedIsMine): ?> <span class="role-badge badge-groupmate">My Completed Task</span><?php endif; ?></h3><p><?php echo htmlspecialchars($t['description'] ?: '—'); ?></p></div>
+                                <span class="task-status status-completed">Completed</span>
+                            </div>
+                            <div class="task-details">
+                                <div class="detail-box"><h4>Assigned To</h4><p><?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?></p></div>
+                                <div class="detail-box"><h4>Completed At</h4><p><?php echo $t['completed_at'] ? htmlspecialchars($t['completed_at']) : '—'; ?></p></div>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </section>
 
         <section class="team-progress-section">
@@ -2303,7 +2681,7 @@ if ($myGroup) {
 
             <p class="progress-note">
                 The progress bar updates automatically when tasks are confirmed
-                as completed by the assigner.
+                as completed by one groupmate.
             </p>
         </section>
 
@@ -2311,7 +2689,7 @@ if ($myGroup) {
 
 </main>
 
-<?php if ($myGroup): ?>
+<?php if ($myGroup && $isLeader): ?>
     <!-- Create Task Modal -->
     <div class="modal-overlay" id="createTaskModal">
         <div class="modal-box">
@@ -2338,13 +2716,20 @@ if ($myGroup) {
 
                     <div class="form-row">
                         <div class="form-group">
+                            <label for="assignmentMode">Assignment Method</label>
+                            <select id="assignmentMode" name="assignmentMode" required>
+                                <option value="leader">Leader assigns a member</option>
+                                <option value="free">Free claim by group member</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row" id="assignedMemberRow">
+                        <div class="form-group">
                             <label for="assignedTo">Assign To</label>
                             <select id="assignedTo" name="assignedTo" required>
                                 <option value="">-- Select Member --</option>
                                 <?php foreach ($groupMembers as $m): ?>
-                                    <?php if ((int)$m['student_id'] !== $studentID): ?>
-                                        <option value="<?php echo (int)$m['student_id']; ?>"><?php echo htmlspecialchars($m['name']); ?> (<?php echo htmlspecialchars($m['student_number']); ?>)</option>
-                                    <?php endif; ?>
+                                    <option value="<?php echo (int)$m['student_id']; ?>"><?php echo htmlspecialchars($m['name']); ?> (<?php echo htmlspecialchars($m['student_number']); ?>)<?php echo ((int)$m['student_id'] === $studentID) ? ' - Me' : ''; ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -2372,6 +2757,24 @@ if ($myGroup) {
 <?php endif; ?>
 
 <script>
+    function updateAssignmentMode() {
+        var mode = document.getElementById('assignmentMode');
+        var row = document.getElementById('assignedMemberRow');
+        var member = document.getElementById('assignedTo');
+        if (!mode || !row || !member) return;
+        var isFree = mode.value === 'free';
+        row.style.display = isFree ? 'none' : 'grid';
+        member.required = !isFree;
+        if (isFree) member.value = '';
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+        var mode = document.getElementById('assignmentMode');
+        if (mode) {
+            mode.addEventListener('change', updateAssignmentMode);
+            updateAssignmentMode();
+        }
+    });
+
     function openCreateTaskModal() {
         const modal = document.getElementById('createTaskModal');
         if (modal) {
@@ -2411,6 +2814,22 @@ if ($myGroup) {
                 : 'No file selected.';
         });
     }
+</script>
+<script>
+    (function(){var b=document.getElementById('teacherSubmissionToggle'),p=document.getElementById('teacherSubmissionBody');if(!b||!p)return;b.addEventListener('click',function(){var open=b.getAttribute('aria-expanded')==='true';b.setAttribute('aria-expanded',open?'false':'true');p.classList.toggle('open',!open);});})();
+</script>
+<script>
+    (function(){
+        var modal=document.getElementById('milestoneTaskModal'),idInput=document.getElementById('milestoneTaskID'),nameText=document.getElementById('milestoneTaskName'),form=document.getElementById('milestoneTaskForm');
+        if(!modal||!idInput||!form)return;
+        function closeModal(){modal.classList.remove('open');form.querySelectorAll('input[type=checkbox]').forEach(function(c){c.checked=false;});}
+        document.querySelectorAll('.milestone-task-btn').forEach(function(button){button.addEventListener('click',function(){idInput.value=this.dataset.milestoneId;nameText.textContent='Add files to: '+this.dataset.milestoneName;modal.classList.add('open');});});
+        document.getElementById('milestoneTaskClose').addEventListener('click',closeModal);
+        document.getElementById('milestoneTaskCancel').addEventListener('click',closeModal);
+        modal.addEventListener('click',function(e){if(e.target===modal)closeModal();});
+        form.addEventListener('submit',function(e){var checked=form.querySelectorAll('input[name="completedTaskIDs[]"]:checked');if(!checked.length){e.preventDefault();alert('Please tick at least one completed task that has files.');}});
+        document.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal.classList.contains('open'))closeModal();});
+    })();
 </script>
 </body>
 </html>
