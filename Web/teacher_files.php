@@ -257,14 +257,23 @@ mysqli_stmt_close($stmt);
         <h2>Recent Uploads</h2>
         <div class="card table-scroll">
             <table class="files-table">
+                <colgroup>
+                    <col class="col-file">
+                    <col class="col-team">
+                    <col class="col-uploader">
+                    <col class="col-size">
+                    <col class="col-uploaded">
+                    <col class="col-status">
+                    <col class="col-actions">
+                </colgroup>
                 <tr>
-                    <th style="width: 30%;">File Name</th>
-                    <th style="width: 14%;">Team</th>
-                    <th style="width: 15%;">Uploaded By</th>
-                    <th style="width: 11%;">Size</th>
-                    <th style="width: 11%;">Last Upload</th>
-                    <th style="width: 11%;">Status</th>
-                    <th style="width: 50px;"></th>
+                    <th>File Name</th>
+                    <th>Team</th>
+                    <th>Uploaded By</th>
+                    <th>Size</th>
+                    <th>Last Upload</th>
+                    <th class="files-status-cell">Status</th>
+                    <th class="files-actions-cell"></th>
                 </tr>
 
                 <?php if (count($recentUploads) === 0): ?>
@@ -315,12 +324,12 @@ mysqli_stmt_close($stmt);
                         <td><?php echo htmlspecialchars($f['uploader_name']); ?></td>
                         <td class="muted"><?php echo htmlspecialchars($f['file_size']); ?></td>
                         <td class="muted"><?php echo timeAgo($f['uploaded_at']); ?></td>
-                        <td>
+                        <td class="files-status-cell">
                             <span class="pill pill-<?php echo strtolower($f['status']); ?>">
                                 <?php echo htmlspecialchars($f['status']); ?>
                             </span>
                         </td>
-                        <td class="file-actions">
+                        <td class="file-actions files-actions-cell">
                             <a href="file_view.php?id=<?php echo (int)$f['id']; ?>" class="files-view-btn">View</a>
                         </td>
                     </tr>

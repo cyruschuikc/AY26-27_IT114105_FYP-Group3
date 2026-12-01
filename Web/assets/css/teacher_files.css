@@ -51,9 +51,46 @@
 }
 .table-scroll { overflow-x: auto; }
 .files-table { min-width: 720px; }
+.files-table .col-file { width: 30%; }
+.files-table .col-team { width: 14%; }
+.files-table .col-uploader { width: 15%; }
+.files-table .col-size { width: 11%; }
+.files-table .col-uploaded { width: 11%; }
+.files-table .col-status { width: 11%; }
+.files-table .col-actions { width: 50px; }
 .files-table td { vertical-align: top; white-space: normal; }
 .files-table td.muted,
 .files-table .file-actions { white-space: nowrap; }
+
+@media (min-width: 901px) {
+    .files-table {
+        min-width: 880px;
+        table-layout: fixed;
+    }
+    .files-table .col-file { width: 27%; }
+    .files-table .col-team { width: 14%; }
+    .files-table .col-uploader { width: 15%; }
+    .files-table .col-size { width: 9%; }
+    .files-table .col-uploaded { width: 10%; }
+    .files-table .col-status { width: 120px; }
+    .files-table .col-actions { width: 90px; }
+    .files-table .files-status-cell {
+        padding-right: 10px;
+        padding-left: 10px;
+        text-align: center;
+    }
+    .files-table .files-actions-cell {
+        padding-right: 14px;
+        padding-left: 8px;
+        text-align: right;
+    }
+    .files-table .file-actions .files-view-btn {
+        min-width: 64px;
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+}
+
 .summary-note {
     margin-top: 2px;
     color: var(--muted);
