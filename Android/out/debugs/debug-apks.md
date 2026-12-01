@@ -1,5 +1,6 @@
 Latest Version：dev2.4.0 \
-[download latest ver. now]() \
+[download latest ver. now]()
+
 🔁On-Cycle：
 - [dev2.4.0]()
 
