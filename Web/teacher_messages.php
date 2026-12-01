@@ -83,6 +83,11 @@ if ($activeGroup) {
 }
 
 $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
+$chatFlash = null;
+if (isset($_SESSION['teacher_chat_flash'])) {
+    $chatFlash = $_SESSION['teacher_chat_flash'];
+    unset($_SESSION['teacher_chat_flash']);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -102,6 +107,11 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
 
 <main class="main">
     <div class="content chat-page">
+        <?php if ($chatFlash && !empty($chatFlash['message'])): ?>
+            <div class="tb-alert tb-alert--<?= $chatFlash['type'] === 'error' ? 'error' : 'success' ?> chat-flash">
+                <span><?= htmlspecialchars($chatFlash['message']) ?></span>
+            </div>
+        <?php endif; ?>
 
         <?php if (count($groups) === 0): ?>
             <div class="chat-shell">
@@ -227,6 +237,8 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
                                 $roleLabel  = 'Member';
                                 if ($m['sender_role'] === 'teacher')   { $roleLabel = 'Teacher'; }
                                 elseif ($m['sender_role'] === 'leader') { $roleLabel = 'Team Leader'; }
+                                $attachmentExt = strtolower(pathinfo((string) $m['attachment_name'], PATHINFO_EXTENSION));
+                                $isImageAttachment = in_array($attachmentExt, array('png', 'jpg', 'jpeg', 'gif', 'webp'), true);
                             ?>
                                 <?php if ($dayKey !== $prevDay): ?>
                                     <div class="day-sep"><span><?= date('d M Y', $msgTs) ?></span></div>
@@ -253,10 +265,27 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
                                         <?php endif; ?>
 
                                         <?php if (!empty($m['attachment_id'])): ?>
-                                            <a class="msg-attach"
-                                               href="download_file.php?id=<?= (int) $m['attachment_id'] ?>">
-                                                📎 <?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>
-                                            </a>
+                                            <?php if ($isImageAttachment): ?>
+                                                <div class="teacher-msg-image">
+                                                    <a href="open_file.php?id=<?= (int) $m['attachment_id'] ?>" target="_blank" rel="noopener">
+                                                        <img src="open_file.php?id=<?= (int) $m['attachment_id'] ?>"
+                                                             alt="<?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>">
+                                                    </a>
+                                                    <div>
+                                                        <a href="download_file.php?id=<?= (int) $m['attachment_id'] ?>">
+                                                            <?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>
+                                                        </a>
+                                                        <span><?= htmlspecialchars($m['attachment_size'] ?: '') ?></span>
+                                                    </div>
+                                                </div>
+                                            <?php else: ?>
+                                                <a class="msg-attach"
+                                                   href="download_file.php?id=<?= (int) $m['attachment_id'] ?>">
+                                                    <?= htmlspecialchars($m['attachment_type'] ?: 'FILE') ?>
+                                                    · <?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>
+                                                    <?= $m['attachment_size'] ? ' · ' . htmlspecialchars($m['attachment_size']) : '' ?>
+                                                </a>
+                                            <?php endif; ?>
                                         <?php endif; ?>
 
                                         <div class="msg-time"><?= date('H:i', $msgTs) ?></div>
@@ -270,16 +299,55 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
                             ?>
                         </div>
 
-                        <form class="chat-composer" method="post" action="teacher_chat_thread.php">
+                        <form class="chat-composer"
+                              method="post"
+                              action="teacher_chat_thread.php"
+                              enctype="multipart/form-data"
+                              id="teacherChatForm">
                             <input type="hidden" name="group_id" value="<?= (int) $activeGroupId ?>">
                             <label class="pin-toggle">
                                 <input type="checkbox" name="pin" value="1">
                                 Pin as group announcement
                             </label>
                             <div class="composer-row">
+                                <button type="button"
+                                        class="chat-attach-button"
+                                        id="teacherAttachButton"
+                                        title="Upload file"
+                                        aria-label="Upload file">+</button>
+                                <input type="file"
+                                       id="teacherChatFile"
+                                       name="chatFile"
+                                       hidden
+                                       accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp,.txt,.zip,.fig,.sql,.ipynb">
                                 <textarea id="messageInput" name="content" maxlength="1000" rows="1"
                                           placeholder="Message <?= htmlspecialchars($activeGroup['name']) ?>..."></textarea>
+                                <button type="button"
+                                        class="teacher-emoji-button"
+                                        id="teacherEmojiButton"
+                                        title="Insert emoji"
+                                        aria-label="Insert emoji">😊</button>
                                 <button type="submit" class="chat-send" id="sendButton" disabled>Send</button>
+                            </div>
+                            <div class="teacher-selected-file" id="teacherSelectedFile" hidden>
+                                <span class="teacher-selected-file-name" id="teacherSelectedFileName"></span>
+                                <button type="button" id="teacherClearFile" aria-label="Remove selected file">✕</button>
+                            </div>
+                            <div class="teacher-emoji-picker" id="teacherEmojiPicker" hidden>
+                                <div class="teacher-emoji-picker-head">
+                                    <span>Emojis</span>
+                                    <button type="button" id="teacherEmojiClose" aria-label="Close emoji picker">✕</button>
+                                </div>
+                                <div class="teacher-emoji-categories">
+                                    <button type="button" class="active" data-category="smileys">😀</button>
+                                    <button type="button" data-category="gestures">👍</button>
+                                    <button type="button" data-category="hearts">❤️</button>
+                                    <button type="button" data-category="animals">🐶</button>
+                                    <button type="button" data-category="food">🍔</button>
+                                    <button type="button" data-category="objects">💡</button>
+                                    <button type="button" data-category="symbols">✅</button>
+                                </div>
+                                <div class="teacher-emoji-grid" id="teacherEmojiGrid"></div>
                             </div>
                         </form>
                     <?php endif; ?>
@@ -297,6 +365,12 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
     var area  = document.getElementById('messageArea');
     var input = document.getElementById('messageInput');
     var send  = document.getElementById('sendButton');
+    var form = document.getElementById('teacherChatForm');
+    var fileInput = document.getElementById('teacherChatFile');
+    var attachButton = document.getElementById('teacherAttachButton');
+    var selectedFile = document.getElementById('teacherSelectedFile');
+    var selectedFileName = document.getElementById('teacherSelectedFileName');
+    var clearFileButton = document.getElementById('teacherClearFile');
     var groupId = <?= (int) $activeGroupId ?>;
     var lastId  = <?= (int) $lastMessageId ?>;
     var lastDay = '<?= $messages ? date('Y-m-d', strtotime(end($messages)['created_at'])) : '' ?>';
@@ -357,11 +431,41 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
         }
 
         if (m.attachment_id) {
-            var link = document.createElement('a');
-            link.className = 'msg-attach';
-            link.href = 'download_file.php?id=' + m.attachment_id;
-            link.textContent = '📎 ' + (m.attachment_name || 'Attachment');
-            body.appendChild(link);
+            var extension = (m.attachment_name || '').split('.').pop().toLowerCase();
+            var isImage = ['png', 'jpg', 'jpeg', 'gif', 'webp'].indexOf(extension) !== -1;
+
+            if (isImage) {
+                var imageWrap = document.createElement('div');
+                imageWrap.className = 'teacher-msg-image';
+                var imageLink = document.createElement('a');
+                imageLink.href = 'open_file.php?id=' + m.attachment_id;
+                imageLink.target = '_blank';
+                imageLink.rel = 'noopener';
+                var image = document.createElement('img');
+                image.src = 'open_file.php?id=' + m.attachment_id;
+                image.alt = m.attachment_name || 'Attachment';
+                imageLink.appendChild(image);
+                imageWrap.appendChild(imageLink);
+
+                var imageMeta = document.createElement('div');
+                var downloadLink = document.createElement('a');
+                downloadLink.href = 'download_file.php?id=' + m.attachment_id;
+                downloadLink.textContent = m.attachment_name || 'Attachment';
+                var imageSize = document.createElement('span');
+                imageSize.textContent = m.attachment_size || '';
+                imageMeta.appendChild(downloadLink);
+                imageMeta.appendChild(imageSize);
+                imageWrap.appendChild(imageMeta);
+                body.appendChild(imageWrap);
+            } else {
+                var link = document.createElement('a');
+                link.className = 'msg-attach';
+                link.href = 'download_file.php?id=' + m.attachment_id;
+                link.textContent = (m.attachment_type || 'FILE') + ' · '
+                    + (m.attachment_name || 'Attachment')
+                    + (m.attachment_size ? ' · ' + m.attachment_size : '');
+                body.appendChild(link);
+            }
         }
 
         var time = document.createElement('div');
@@ -375,20 +479,158 @@ $avatarPalette = array('#dbeafe', '#e9d5ff', '#fce7f3', '#d1fae5', '#fef3c7');
 
     scrollToBottom();
 
-    input.addEventListener('input', function () {
-        send.disabled = input.value.trim() === '';
+    function updateSendState() {
+        var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+        send.disabled = input.value.trim() === '' && !hasFile;
         input.style.height = '42px';
         input.style.height = Math.min(input.scrollHeight, 110) + 'px';
+    }
+
+    input.addEventListener('input', updateSendState);
+
+    attachButton.addEventListener('click', function () {
+        fileInput.click();
+    });
+
+    fileInput.addEventListener('change', function () {
+        var hasFile = fileInput.files && fileInput.files.length > 0;
+        selectedFile.hidden = !hasFile;
+        selectedFileName.textContent = hasFile ? fileInput.files[0].name : '';
+        attachButton.classList.toggle('has-file', hasFile);
+        updateSendState();
+    });
+
+    clearFileButton.addEventListener('click', function () {
+        fileInput.value = '';
+        selectedFile.hidden = true;
+        selectedFileName.textContent = '';
+        attachButton.classList.remove('has-file');
+        updateSendState();
+        input.focus();
     });
 
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            if (input.value.trim() !== '') {
-                input.form.submit();
+            var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            if (input.value.trim() !== '' || hasFile) {
+                form.submit();
             }
         }
     });
+
+    updateSendState();
+
+    (function () {
+        var emojiButton = document.getElementById('teacherEmojiButton');
+        var picker = document.getElementById('teacherEmojiPicker');
+        var closeButton = document.getElementById('teacherEmojiClose');
+        var grid = document.getElementById('teacherEmojiGrid');
+        var categoryButtons = Array.prototype.slice.call(
+            picker.querySelectorAll('[data-category]')
+        );
+        var currentCategory = 'smileys';
+        var emojis = {
+            smileys: [
+                '😀','😃','😄','😁','😆','😅','😂','🤣','😊','😇',
+                '🙂','🙃','😉','😌','😍','🥰','😘','😋','😎','🥳',
+                '🤔','🤭','🤫','🙄','😴','🥺','😢','😭','😤','😱'
+            ],
+            gestures: [
+                '👍','👎','👌','✌️','🤞','🤟','🤘','🤙','👈','👉',
+                '👆','👇','☝️','✋','🤚','👋','🤝','🙏','👏','🙌'
+            ],
+            hearts: [
+                '❤️','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔',
+                '❣️','💕','💞','💓','💗','💖','💘','💝','💟','💌'
+            ],
+            animals: [
+                '🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯',
+                '🦁','🐮','🐷','🐸','🐵','🐧','🐦','🐤','🦆','🦉'
+            ],
+            food: [
+                '🍏','🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🍒',
+                '🍑','🥭','🍍','🥝','🍅','🥑','🥦','🥕','🍞','🍕'
+            ],
+            objects: [
+                '💡','🔦','🕯️','💻','📱','⌨️','🖥️','🖱️','📚','📝',
+                '📌','📎','🔗','📊','📈','📅','⏰','🎯','🚀','🛠️'
+            ],
+            symbols: [
+                '✅','❌','⭕','🚫','💯','🔴','🟠','🟡','🟢','🔵',
+                '🟣','⚫','⚪','🟤','🔶','🔷','🔸','🔹','➕','➖'
+            ]
+        };
+
+        function renderCategory(category) {
+            currentCategory = category;
+            grid.innerHTML = '';
+            categoryButtons.forEach(function (button) {
+                button.classList.toggle(
+                    'active',
+                    button.getAttribute('data-category') === category
+                );
+            });
+            (emojis[category] || []).forEach(function (emoji) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'teacher-emoji-item';
+                button.textContent = emoji;
+                button.title = emoji;
+                button.addEventListener('click', function () {
+                    insertEmoji(emoji);
+                });
+                grid.appendChild(button);
+            });
+        }
+
+        function insertEmoji(emoji) {
+            var start = input.selectionStart || 0;
+            var end = input.selectionEnd || 0;
+            input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+            var position = start + emoji.length;
+            input.setSelectionRange(position, position);
+            input.focus();
+            updateSendState();
+        }
+
+        function openPicker() {
+            picker.hidden = false;
+            emojiButton.classList.add('active');
+            renderCategory(currentCategory);
+        }
+
+        function closePicker() {
+            picker.hidden = true;
+            emojiButton.classList.remove('active');
+        }
+
+        emojiButton.addEventListener('click', function (event) {
+            event.stopPropagation();
+            if (picker.hidden) {
+                openPicker();
+            } else {
+                closePicker();
+            }
+        });
+        closeButton.addEventListener('click', closePicker);
+        categoryButtons.forEach(function (button) {
+            button.addEventListener('click', function () {
+                renderCategory(button.getAttribute('data-category'));
+            });
+        });
+        document.addEventListener('click', function (event) {
+            if (!picker.contains(event.target) && event.target !== emojiButton) {
+                closePicker();
+            }
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                closePicker();
+            }
+        });
+        renderCategory(currentCategory);
+    })();
 
     setInterval(function () {
         var visible = document.visibilityState === 'visible' ? '1' : '0';
