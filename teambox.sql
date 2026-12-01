@@ -620,7 +620,8 @@ CREATE TABLE `files` (
   `group_id` int(11) NOT NULL,
   `task_id` int(11) DEFAULT NULL,
   `contribution_id` int(11) DEFAULT NULL,
-  `uploader_id` int(11) NOT NULL,
+  `uploader_id` int(11) DEFAULT NULL,
+  `uploader_teacher_id` int(11) DEFAULT NULL,
   `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `display_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text COLLATE utf8mb4_unicode_ci,
@@ -2684,9 +2685,12 @@ ALTER TABLE `files`
   ADD CONSTRAINT `files_ibfk_1` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `files_ibfk_2` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `files_ibfk_3` FOREIGN KEY (`uploader_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_files_uploader_teacher` FOREIGN KEY (`uploader_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `files_ibfk_4` FOREIGN KEY (`reviewed_by`) REFERENCES `teachers` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `files_ibfk_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE SET NULL,
-  ADD CONSTRAINT `fk_files_contribution` FOREIGN KEY (`contribution_id`) REFERENCES `contributions` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `fk_files_contribution` FOREIGN KEY (`contribution_id`) REFERENCES `contributions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `chk_files_single_uploader`
+    CHECK ((`uploader_id` IS NOT NULL) <> (`uploader_teacher_id` IS NOT NULL));
 
 --
 -- 資料表的 Constraints `groups`
