@@ -87,8 +87,8 @@ if (!$team) {
 $teamTopic = latestTeamTopicProposal($conn, $teamId);
 $projectTopicOptions = activeProjectTopics($conn, (int) $team['project_id']);
 $assignedFixedTopic = ($team['topic_mode'] === 'Fixed' && count($projectTopicOptions) > 0)
-    ? $projectTopicOptions[0]
-    : null;
+        ? $projectTopicOptions[0]
+        : null;
 
 $isPending = ((int) $team['pending_requests'] > 0);
 
@@ -110,7 +110,7 @@ if ($isPending) {
 }
 
 $canMessage = (!$isPending
-    && in_array($team['status'], array('Voting', 'Executing'), true));
+        && in_array($team['status'], array('Voting', 'Executing'), true));
 
 $currentPhase = null;
 $stmt = mysqli_prepare($conn, "
@@ -152,7 +152,7 @@ $projectDaysLeft = null;
 $projectDeadlineLabel = '';
 if (!empty($team['period_end'])) {
     $projectDaysLeft = (int) floor(
-        (strtotime($team['period_end']) - strtotime(date('Y-m-d'))) / 86400
+            (strtotime($team['period_end']) - strtotime(date('Y-m-d'))) / 86400
     );
     if ($projectDaysLeft > 0) {
         $projectDeadlineLabel = $projectDaysLeft . ' days left';
@@ -352,7 +352,12 @@ foreach ($tasks as $task) {
 usort($completedTasks, function ($a, $b) {
     $ad = $a['due_date'] ? strtotime($a['due_date']) : 0;
     $bd = $b['due_date'] ? strtotime($b['due_date']) : 0;
-    return $bd <=> $ad;
+
+    if ($bd == $ad) {
+        return 0;
+    }
+
+    return ($bd > $ad) ? 1 : -1;
 });
 
 
@@ -463,8 +468,8 @@ mysqli_stmt_execute($stmt);
 $rs = mysqli_stmt_get_result($stmt);
 while ($task = mysqli_fetch_assoc($rs)) {
     $activityTaskMap[strtolower(trim($task['title']))] = array(
-        'id'    => (int) $task['id'],
-        'title' => $task['title'],
+            'id'    => (int) $task['id'],
+            'title' => $task['title'],
     );
 }
 mysqli_stmt_close($stmt);
@@ -502,7 +507,7 @@ if (!function_exists('parseTeamActivity')) {
         if (count($fileNames) === 0) {
             foreach ($fileMap as $rows) {
                 if (!empty($rows[0]['file_name'])
-                    && stripos($detail, $rows[0]['file_name']) !== false) {
+                        && stripos($detail, $rows[0]['file_name']) !== false) {
                     $fileNames[] = $rows[0]['file_name'];
                     break;
                 }
@@ -514,7 +519,7 @@ if (!function_exists('parseTeamActivity')) {
         } else {
             foreach ($taskMap as $taskData) {
                 if ($taskData['title'] !== ''
-                    && stripos($detail, $taskData['title']) !== false) {
+                        && stripos($detail, $taskData['title']) !== false) {
                     $taskTitle = $taskData['title'];
                     break;
                 }
@@ -530,7 +535,7 @@ if (!function_exists('parseTeamActivity')) {
                 $base = strtolower(pathinfo($name, PATHINFO_FILENAME));
                 foreach ($fileMap as $rows) {
                     if (!empty($rows[0]['file_name'])
-                        && strtolower(pathinfo($rows[0]['file_name'], PATHINFO_FILENAME)) === $base) {
+                            && strtolower(pathinfo($rows[0]['file_name'], PATHINFO_FILENAME)) === $base) {
                         $candidates = $rows;
                         break;
                     }
@@ -577,20 +582,20 @@ if (!function_exists('parseTeamActivity')) {
         }
 
         return array(
-            'raw'         => $activity,
-            'category'    => $category,
-            'file'        => $file,
-            'file_name'   => $file ? $file['file_name'] : ($fileNames[0] ?? ''),
-            'task_id'     => $taskId,
-            'task_title'  => $taskTitle,
-            'status'      => $status,
-            'actor_id'    => (int) $activity['actor_id'],
-            'actor_name'  => $activity['actor_name'] ?: 'Unknown',
-            'created_at'  => $activity['created_at'],
-            'group_id'    => (int) $activity['group_id'],
-            'project_id'  => (int) $activity['project_id'],
-            'team_name'   => $activity['team_name'] ?: '',
-            'project_name'=> $activity['project_name'] ?: '',
+                'raw'         => $activity,
+                'category'    => $category,
+                'file'        => $file,
+                'file_name'   => $file ? $file['file_name'] : (isset($fileNames[0]) ? $fileNames[0] : ''),
+                'task_id'     => $taskId,
+                'task_title'  => $taskTitle,
+                'status'      => $status,
+                'actor_id'    => (int) $activity['actor_id'],
+                'actor_name'  => $activity['actor_name'] ?: 'Unknown',
+                'created_at'  => $activity['created_at'],
+                'group_id'    => (int) $activity['group_id'],
+                'project_id'  => (int) $activity['project_id'],
+                'team_name'   => $activity['team_name'] ?: '',
+                'project_name'=> $activity['project_name'] ?: '',
         );
     }
 }
@@ -602,12 +607,12 @@ if (!function_exists('mergeActivityItems')) {
         foreach ($items as $item) {
             $lastIndex = count($merged) - 1;
             $isUpload  = ($item['category'] === 'files'
-                && strtolower((string) $item['raw']['action']) === 'uploaded');
+                    && strtolower((string) $item['raw']['action']) === 'uploaded');
 
             if ($isUpload && $lastIndex >= 0
-                && $merged[$lastIndex]['category'] === 'files'
-                && strtolower((string) $merged[$lastIndex]['raw']['action']) === 'uploaded'
-                && $merged[$lastIndex]['actor_id'] === $item['actor_id']) {
+                    && $merged[$lastIndex]['category'] === 'files'
+                    && strtolower((string) $merged[$lastIndex]['raw']['action']) === 'uploaded'
+                    && $merged[$lastIndex]['actor_id'] === $item['actor_id']) {
                 $merged[$lastIndex]['uploads'][] = $item;
             } else {
                 $item['uploads'] = array($item);
@@ -657,7 +662,7 @@ if (!function_exists('taskDueInfo')) {
         }
 
         $days = (int) round(
-            (strtotime($dueDate) - strtotime(date('Y-m-d'))) / 86400
+                (strtotime($dueDate) - strtotime(date('Y-m-d'))) / 86400
         );
 
         $label = '';
@@ -680,9 +685,9 @@ if (!function_exists('taskDueInfo')) {
         }
 
         return array(
-            'date'  => date('d M Y', strtotime($dueDate)),
-            'label' => $label,
-            'class' => $class,
+                'date'  => date('d M Y', strtotime($dueDate)),
+                'label' => $label,
+                'class' => $class,
         );
     }
 }
@@ -782,8 +787,8 @@ if (!$selectedMember && count($members) > 0) {
 
         <?php
         $courseLine = trim(
-            (!empty($team['course_code']) ? $team['course_code'] . ' · ' : '')
-            . (!empty($team['course_name']) ? $team['course_name'] : '')
+                (!empty($team['course_code']) ? $team['course_code'] . ' · ' : '')
+                . (!empty($team['course_name']) ? $team['course_name'] : '')
         );
         ?>
         <div class="overview-pair">
@@ -845,95 +850,95 @@ if (!$selectedMember && count($members) > 0) {
                 <h2>Members</h2>
                 <p class="member-note">Counts are context, not a score.</p>
 
-        <?php if (count($members) === 0): ?>
-            <div class="card attachment-empty">No members yet.</div>
-        <?php else: ?>
-            <div class="card members-card">
-                <div class="members-layout">
-            <div class="member-switcher">
-                <?php foreach ($members as $m): ?>
-                    <?php
-                    $memberId   = (int) $m['student_id'];
-                    $isActive   = ($memberId === $selectedMemberId);
-                    $nameParts  = preg_split('/\s+/', trim($m['name']));
-                    $shortName  = $nameParts[0];
-                    $avatarBg   = memberAvatarBg($m['name'], $memberPalette);
-                    ?>
-                    <button type="button"
-                            class="member-switch <?php echo $isActive ? 'active' : ''; ?>"
-                            data-member="<?php echo $memberId; ?>"
-                            aria-pressed="<?php echo $isActive ? 'true' : 'false'; ?>">
+                <?php if (count($members) === 0): ?>
+                    <div class="card attachment-empty">No members yet.</div>
+                <?php else: ?>
+                    <div class="card members-card">
+                        <div class="members-layout">
+                            <div class="member-switcher">
+                                <?php foreach ($members as $m): ?>
+                                    <?php
+                                    $memberId   = (int) $m['student_id'];
+                                    $isActive   = ($memberId === $selectedMemberId);
+                                    $nameParts  = preg_split('/\s+/', trim($m['name']));
+                                    $shortName  = $nameParts[0];
+                                    $avatarBg   = memberAvatarBg($m['name'], $memberPalette);
+                                    ?>
+                                    <button type="button"
+                                            class="member-switch <?php echo $isActive ? 'active' : ''; ?>"
+                                            data-member="<?php echo $memberId; ?>"
+                                            aria-pressed="<?php echo $isActive ? 'true' : 'false'; ?>">
                         <span class="member-switch-avatar" style="background: <?php echo $avatarBg; ?>;">
                             <?php echo htmlspecialchars(memberInitials($m['name'])); ?>
                         </span>
-                        <span class="member-switch-name" title="<?php echo htmlspecialchars($m['name']); ?>">
+                                        <span class="member-switch-name" title="<?php echo htmlspecialchars($m['name']); ?>">
                             <?php echo htmlspecialchars($shortName); ?>
                         </span>
-                        <?php if ($m['role'] === 'leader'): ?>
-                            <span class="member-switch-role">Leader</span>
-                        <?php endif; ?>
-                    </button>
-                <?php endforeach; ?>
-            </div>
+                                        <?php if ($m['role'] === 'leader'): ?>
+                                            <span class="member-switch-role">Leader</span>
+                                        <?php endif; ?>
+                                    </button>
+                                <?php endforeach; ?>
+                            </div>
 
-            <div class="member-detail">
-                <?php foreach ($members as $m): ?>
-                    <?php
-                    $memberId  = (int) $m['student_id'];
-                    $isActive  = ($memberId === $selectedMemberId);
-                    $done      = (int) $m['done_tasks'];
-                    $total     = (int) $m['total_tasks'];
-                    $pct       = $total > 0 ? (int) round($done / $total * 100) : 0;
-                    $lastAt    = (string) $m['last_active'];
-                    $lastLabel = ($lastAt === '' || strpos($lastAt, '1970-') === 0)
-                        ? '—'
-                        : timeAgo($lastAt);
-                    ?>
-                    <div class="member-panel"
-                         data-member-panel="<?php echo $memberId; ?>"
-                         <?php echo $isActive ? '' : 'hidden'; ?>>
-                        <div class="member-panel-head">
-                            <div class="member-avatar-lg"
-                                 style="background: <?php echo memberAvatarBg($m['name'], $memberPalette); ?>;">
-                                <?php echo htmlspecialchars(memberInitials($m['name'])); ?>
-                            </div>
-                            <div>
-                                <h3>
-                                    <?php echo htmlspecialchars($m['name']); ?>
-                                    <?php if ($m['role'] === 'leader'): ?>
-                                        <span class="member-role">Leader</span>
-                                    <?php endif; ?>
-                                </h3>
-                                <p>
-                                    <?php echo htmlspecialchars($m['student_number']); ?>
-        · <?php echo htmlspecialchars(formatClass($m['major'], $m['grade_level'], $m['class_code'] ?? null)); ?>
-                                </p>
-                            </div>
-                        </div>
+                            <div class="member-detail">
+                                <?php foreach ($members as $m): ?>
+                                    <?php
+                                    $memberId  = (int) $m['student_id'];
+                                    $isActive  = ($memberId === $selectedMemberId);
+                                    $done      = (int) $m['done_tasks'];
+                                    $total     = (int) $m['total_tasks'];
+                                    $pct       = $total > 0 ? (int) round($done / $total * 100) : 0;
+                                    $lastAt    = (string) $m['last_active'];
+                                    $lastLabel = ($lastAt === '' || strpos($lastAt, '1970-') === 0)
+                                            ? '—'
+                                            : timeAgo($lastAt);
+                                    ?>
+                                    <div class="member-panel"
+                                         data-member-panel="<?php echo $memberId; ?>"
+                                            <?php echo $isActive ? '' : 'hidden'; ?>>
+                                        <div class="member-panel-head">
+                                            <div class="member-avatar-lg"
+                                                 style="background: <?php echo memberAvatarBg($m['name'], $memberPalette); ?>;">
+                                                <?php echo htmlspecialchars(memberInitials($m['name'])); ?>
+                                            </div>
+                                            <div>
+                                                <h3>
+                                                    <?php echo htmlspecialchars($m['name']); ?>
+                                                    <?php if ($m['role'] === 'leader'): ?>
+                                                        <span class="member-role">Leader</span>
+                                                    <?php endif; ?>
+                                                </h3>
+                                                <p>
+                                                    <?php echo htmlspecialchars($m['student_number']); ?>
+                                                    · <?php echo htmlspecialchars(formatClass($m['major'], $m['grade_level'], isset($m['class_code']) ? $m['class_code'] : null)); ?>
+                                                </p>
+                                            </div>
+                                        </div>
 
-                        <div class="member-metrics">
-                            <div class="member-metric">
-                                <span>Tasks Completed</span>
-                                <strong><?php echo $done; ?> / <?php echo $total; ?></strong>
-                                <div class="member-bar">
-                                    <i style="width: <?php echo $pct; ?>%;"></i>
-                                </div>
-                            </div>
-                            <div class="member-metric">
-                                <span>Deliverables</span>
-                                <strong><?php echo (int) $m['deliverables']; ?></strong>
-                            </div>
-                            <div class="member-metric">
-                                <span>Last Active</span>
-                                <strong><?php echo htmlspecialchars($lastLabel); ?></strong>
+                                        <div class="member-metrics">
+                                            <div class="member-metric">
+                                                <span>Tasks Completed</span>
+                                                <strong><?php echo $done; ?> / <?php echo $total; ?></strong>
+                                                <div class="member-bar">
+                                                    <i style="width: <?php echo $pct; ?>%;"></i>
+                                                </div>
+                                            </div>
+                                            <div class="member-metric">
+                                                <span>Deliverables</span>
+                                                <strong><?php echo (int) $m['deliverables']; ?></strong>
+                                            </div>
+                                            <div class="member-metric">
+                                                <span>Last Active</span>
+                                                <strong><?php echo htmlspecialchars($lastLabel); ?></strong>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
                             </div>
                         </div>
                     </div>
-                <?php endforeach; ?>
-            </div>
-                </div>
-            </div>
-        <?php endif; ?>
+                <?php endif; ?>
 
             </section>
 
@@ -987,8 +992,8 @@ if (!$selectedMember && count($members) > 0) {
         <h2><?= $team['topic_mode'] === 'Self' ? 'Project Title' : 'Team Topic' ?></h2>
         <p class="muted" style="margin-bottom: 12px;">
             <?= $team['topic_mode'] === 'Self'
-                ? 'The latest project title submitted by this team.'
-                : 'Topic rule from the project and this team’s latest selection.' ?>
+                    ? 'The latest project title submitted by this team.'
+                    : 'Topic rule from the project and this team’s latest selection.' ?>
         </p>
         <div class="team-topic-card">
             <div>
@@ -1036,9 +1041,9 @@ if (!$selectedMember && count($members) > 0) {
                 <?php foreach ($projectMilestones as $milestone): ?>
                     <?php
                     $milestoneClass = strtolower(str_replace(
-                        array(' ', '_'),
-                        '-',
-                        $milestone['status']
+                            array(' ', '_'),
+                            '-',
+                            $milestone['status']
                     ));
                     ?>
                     <div class="milestone-row">
@@ -1070,303 +1075,303 @@ if (!$selectedMember && count($members) > 0) {
             </div>
         <?php else: ?>
 
-        <!-- Tasks -->
-        <h2 id="tasks">Tasks</h2>
-        <div class="task-toolbar">
-            <span><strong><?php echo count($openTasks); ?></strong> open</span>
-            <span class="task-dot">·</span>
-            <span class="<?php echo $overdueTaskCount > 0 ? 'danger' : ''; ?>">
+            <!-- Tasks -->
+            <h2 id="tasks">Tasks</h2>
+            <div class="task-toolbar">
+                <span><strong><?php echo count($openTasks); ?></strong> open</span>
+                <span class="task-dot">·</span>
+                <span class="<?php echo $overdueTaskCount > 0 ? 'danger' : ''; ?>">
                 <strong><?php echo $overdueTaskCount; ?></strong> overdue
             </span>
-            <span class="task-dot">·</span>
-            <span><strong><?php echo count($completedTasks); ?></strong> completed</span>
-        </div>
+                <span class="task-dot">·</span>
+                <span><strong><?php echo count($completedTasks); ?></strong> completed</span>
+            </div>
 
-        <div class="card task-card">
-            <?php if (count($openTasks) === 0): ?>
-                <div class="muted" style="text-align: center; padding: 30px;">
-                    No open tasks — all tasks are completed.
-                </div>
-            <?php else: ?>
-                <div class="task-head-row">
-                    <span>Task</span>
-                    <span>Due</span>
-                    <span>Files</span>
-                    <span>Status</span>
-                </div>
+            <div class="card task-card">
+                <?php if (count($openTasks) === 0): ?>
+                    <div class="muted" style="text-align: center; padding: 30px;">
+                        No open tasks — all tasks are completed.
+                    </div>
+                <?php else: ?>
+                    <div class="task-head-row">
+                        <span>Task</span>
+                        <span>Due</span>
+                        <span>Files</span>
+                        <span>Status</span>
+                    </div>
 
-                <?php foreach ($openTasks as $t): ?>
-                    <?php
-                    $due          = taskDueInfo($t['due_date'], $t['status']);
-                    $statusClass  = strtolower(str_replace(array(' ', '_'), '-', $t['status']));
-                    $isOverdue    = ($due['class'] === 'overdue');
-                    ?>
-                    <div class="task-row <?php echo $isOverdue ? 'is-overdue' : ''; ?>">
-                        <div class="task-main">
-                            <div class="task-name"><?php echo htmlspecialchars($t['title']); ?></div>
-                            <div class="task-owner">
-                                Assigned to <?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?>
+                    <?php foreach ($openTasks as $t): ?>
+                        <?php
+                        $due          = taskDueInfo($t['due_date'], $t['status']);
+                        $statusClass  = strtolower(str_replace(array(' ', '_'), '-', $t['status']));
+                        $isOverdue    = ($due['class'] === 'overdue');
+                        ?>
+                        <div class="task-row <?php echo $isOverdue ? 'is-overdue' : ''; ?>">
+                            <div class="task-main">
+                                <div class="task-name"><?php echo htmlspecialchars($t['title']); ?></div>
+                                <div class="task-owner">
+                                    Assigned to <?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?>
+                                </div>
                             </div>
-                        </div>
-                        <div class="task-due">
-                            <div class="task-due-date"><?php echo htmlspecialchars($due['date']); ?></div>
-                            <?php if ($due['label'] !== ''): ?>
-                                <span class="task-due-label <?php echo $due['class']; ?>">
+                            <div class="task-due">
+                                <div class="task-due-date"><?php echo htmlspecialchars($due['date']); ?></div>
+                                <?php if ($due['label'] !== ''): ?>
+                                    <span class="task-due-label <?php echo $due['class']; ?>">
                                     <?php echo htmlspecialchars($due['label']); ?>
                                 </span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="task-files">
-                            <a href="#task-attachments" title="Task attachments">
-                                📎 <?php echo (int) $t['attachment_count']; ?>
-                            </a>
-                        </div>
-                        <div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="task-files">
+                                <a href="#task-attachments" title="Task attachments">
+                                    📎 <?php echo (int) $t['attachment_count']; ?>
+                                </a>
+                            </div>
+                            <div>
                             <span class="task-status-pill status-dot <?php echo $statusClass; ?>" data-state="<?php echo htmlspecialchars($statusClass); ?>">
                                 <?php echo htmlspecialchars($t['status']); ?>
                             </span>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-
-        <?php if (count($completedTasks) > 0): ?>
-            <details class="completed-tasks">
-                <summary>
-                    Completed Tasks
-                    <span><?php echo count($completedTasks); ?></span>
-                </summary>
-
-                <div class="completed-list">
-                    <div class="completed-head">
-                        <span>Task</span>
-                        <span>Assigned To</span>
-                        <span>Due</span>
-                        <span>Files</span>
-                    </div>
-
-                    <?php foreach ($completedTasks as $t): ?>
-                        <div class="completed-row">
-                            <div class="completed-task-name"><?php echo htmlspecialchars($t['title']); ?></div>
-                            <div class="muted"><?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?></div>
-                            <div class="muted">
-                                <?php echo $t['due_date'] ? date('d M Y', strtotime($t['due_date'])) : '—'; ?>
-                            </div>
-                            <div class="completed-files">
-                                <a href="#task-attachments">📎 <?php echo (int) $t['attachment_count']; ?></a>
                             </div>
                         </div>
                     <?php endforeach; ?>
-                </div>
-            </details>
-        <?php endif; ?>
+                <?php endif; ?>
+            </div>
 
-        <!-- Task attachments -->
-        <h2>Task Attachments</h2>
-        <div class="card attachment-card">
-            <?php if (count($attachmentGroups) === 0): ?>
-                <div class="attachment-empty">No task attachments uploaded yet.</div>
-            <?php else: ?>
-                <div class="attachment-head">
-                    <span>File</span>
-                    <span>Task</span>
-                    <span>Status</span>
-                    <span>Updated</span>
-                </div>
+            <?php if (count($completedTasks) > 0): ?>
+                <details class="completed-tasks">
+                    <summary>
+                        Completed Tasks
+                        <span><?php echo count($completedTasks); ?></span>
+                    </summary>
 
-                <?php foreach ($attachmentGroups as $f): ?>
-                    <div class="attachment-row">
-                        <div class="attachment-file">
-                            <a href="file_view.php?id=<?php echo (int) $f['id']; ?>"
-                               title="Uploaded by <?php echo htmlspecialchars($f['owner_name']); ?> · <?php echo htmlspecialchars($f['file_size']); ?>">
-                                <?php echo htmlspecialchars($f['file_name']); ?>
-                            </a>
-                            <?php if ((int) $f['version_count'] > 1): ?>
-                                <span class="attachment-version">v<?php echo (int) $f['version_count']; ?></span>
-                            <?php endif; ?>
+                    <div class="completed-list">
+                        <div class="completed-head">
+                            <span>Task</span>
+                            <span>Assigned To</span>
+                            <span>Due</span>
+                            <span>Files</span>
                         </div>
-                        <div class="attachment-task" title="<?php echo htmlspecialchars($f['task_title']); ?>">
-                            <?php echo htmlspecialchars($f['task_title']); ?>
-                        </div>
-                        <div class="attachment-status">
-                            <i class="dot-<?php echo strtolower($f['status']); ?>"></i>
-                            <?php echo htmlspecialchars($f['status']); ?>
-                        </div>
-                        <div class="attachment-time"><?php echo timeAgo($f['uploaded_at']); ?></div>
+
+                        <?php foreach ($completedTasks as $t): ?>
+                            <div class="completed-row">
+                                <div class="completed-task-name"><?php echo htmlspecialchars($t['title']); ?></div>
+                                <div class="muted"><?php echo htmlspecialchars($t['owner_name'] ?: 'Unassigned'); ?></div>
+                                <div class="muted">
+                                    <?php echo $t['due_date'] ? date('d M Y', strtotime($t['due_date'])) : '—'; ?>
+                                </div>
+                                <div class="completed-files">
+                                    <a href="#task-attachments">📎 <?php echo (int) $t['attachment_count']; ?></a>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
-
-        <!-- Activity -->
-        <h2>Activity</h2>
-
-        <?php
-        $activityChipDefs = array(
-            'all'     => 'All',
-            'files'   => 'Files',
-            'tasks'   => 'Tasks',
-            'reviews' => 'Reviews',
-            'team'    => 'Team changes',
-        );
-        ?>
-        <div class="activity-filters">
-            <?php foreach ($activityChipDefs as $key => $label): ?>
-                <button type="button"
-                        class="activity-filter <?php echo $activityType === $key ? 'active' : ''; ?>"
-                        data-filter="<?php echo htmlspecialchars($key); ?>"
-                        aria-pressed="<?php echo $activityType === $key ? 'true' : 'false'; ?>">
-                    <?php echo htmlspecialchars($label); ?>
-                    <span><?php echo (int) $activityCounts[$key]; ?></span>
-                </button>
-            <?php endforeach; ?>
-        </div>
-
-        <div class="card activity-card">
-            <?php if (count($mergedActivities) === 0): ?>
-                <div class="activity-empty">No activity in this category.</div>
+                </details>
             <?php endif; ?>
 
-            <?php foreach ($mergedActivities as $index => $item): ?>
-                <?php
-                $uploads     = $item['uploads'];
-                $uploadCount = count($uploads);
-                $isUpload    = ($item['category'] === 'files'
-                    && strtolower((string) $item['raw']['action']) === 'uploaded');
-                $actorName   = $item['actor_name'];
-                $initials    = memberInitials($actorName);
-                $avatarBg    = memberAvatarBg($actorName, $memberPalette);
-                $detailHtml  = htmlspecialchars($item['raw']['detail']);
-                $taskUrl     = 'team_detail.php?id=' . $teamId . '#tasks';
-                $fullTime    = date('d M Y H:i', strtotime($item['created_at']));
-                $showTaskMeta = !empty($item['task_title']);
-
-                if ($isUpload && $uploadCount > 1) {
-                    $uploadTaskIds = array();
-                    foreach ($uploads as $upload) {
-                        $uploadTaskIds[] = (int) $upload['task_id'];
-                    }
-                    $uploadTaskIds = array_unique($uploadTaskIds);
-                    $showTaskMeta = (count($uploadTaskIds) === 1 && !empty($item['task_id']));
-                }
-
-                $fileHtml = 'a file';
-                if ($item['file']) {
-                    $fileHtml = '<a href="file_view.php?id=' . (int) $item['file']['id'] . '">'
-                              . htmlspecialchars($item['file']['file_name']) . '</a>';
-                } elseif ($item['file_name'] !== '') {
-                    $fileHtml = htmlspecialchars($item['file_name']);
-                }
-
-                if ($item['category'] === 'tasks' && !empty($item['task_title'])) {
-                    $linkedTask = '<a href="' . $taskUrl . '">'
-                                . htmlspecialchars($item['task_title']) . '</a>';
-                    $detailHtml = str_replace(
-                        htmlspecialchars($item['task_title']),
-                        $linkedTask,
-                        $detailHtml
-                    );
-                }
-                ?>
-                <div class="activity-item"
-                     data-category="<?php echo htmlspecialchars($item['category']); ?>">
-                    <div class="activity-avatar" style="background: <?php echo $avatarBg; ?>;">
-                        <?php echo htmlspecialchars($initials); ?>
+            <!-- Task attachments -->
+            <h2>Task Attachments</h2>
+            <div class="card attachment-card">
+                <?php if (count($attachmentGroups) === 0): ?>
+                    <div class="attachment-empty">No task attachments uploaded yet.</div>
+                <?php else: ?>
+                    <div class="attachment-head">
+                        <span>File</span>
+                        <span>Task</span>
+                        <span>Status</span>
+                        <span>Updated</span>
                     </div>
 
-                    <div class="activity-main">
-                        <div class="activity-line">
-                            <strong><?php echo htmlspecialchars($actorName); ?></strong>
-                            <?php if ($isUpload): ?>
-                                uploaded
-                                <?php if ($uploadCount > 1): ?>
-                                    <?php echo $uploadCount; ?> files
-                                <?php else: ?>
-                                    <?php echo $fileHtml; ?>
+                    <?php foreach ($attachmentGroups as $f): ?>
+                        <div class="attachment-row">
+                            <div class="attachment-file">
+                                <a href="file_view.php?id=<?php echo (int) $f['id']; ?>"
+                                   title="Uploaded by <?php echo htmlspecialchars($f['owner_name']); ?> · <?php echo htmlspecialchars($f['file_size']); ?>">
+                                    <?php echo htmlspecialchars($f['file_name']); ?>
+                                </a>
+                                <?php if ((int) $f['version_count'] > 1): ?>
+                                    <span class="attachment-version">v<?php echo (int) $f['version_count']; ?></span>
                                 <?php endif; ?>
-                            <?php elseif ($item['category'] === 'reviews'): ?>
-                                reviewed <?php echo $fileHtml; ?>
-                                <?php if ($item['status']): ?>
-                                    <span class="activity-review <?php echo strtolower($item['status']); ?>">
+                            </div>
+                            <div class="attachment-task" title="<?php echo htmlspecialchars($f['task_title']); ?>">
+                                <?php echo htmlspecialchars($f['task_title']); ?>
+                            </div>
+                            <div class="attachment-status">
+                                <i class="dot-<?php echo strtolower($f['status']); ?>"></i>
+                                <?php echo htmlspecialchars($f['status']); ?>
+                            </div>
+                            <div class="attachment-time"><?php echo timeAgo($f['uploaded_at']); ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+
+            <!-- Activity -->
+            <h2>Activity</h2>
+
+            <?php
+            $activityChipDefs = array(
+                    'all'     => 'All',
+                    'files'   => 'Files',
+                    'tasks'   => 'Tasks',
+                    'reviews' => 'Reviews',
+                    'team'    => 'Team changes',
+            );
+            ?>
+            <div class="activity-filters">
+                <?php foreach ($activityChipDefs as $key => $label): ?>
+                    <button type="button"
+                            class="activity-filter <?php echo $activityType === $key ? 'active' : ''; ?>"
+                            data-filter="<?php echo htmlspecialchars($key); ?>"
+                            aria-pressed="<?php echo $activityType === $key ? 'true' : 'false'; ?>">
+                        <?php echo htmlspecialchars($label); ?>
+                        <span><?php echo (int) $activityCounts[$key]; ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+
+            <div class="card activity-card">
+                <?php if (count($mergedActivities) === 0): ?>
+                    <div class="activity-empty">No activity in this category.</div>
+                <?php endif; ?>
+
+                <?php foreach ($mergedActivities as $index => $item): ?>
+                    <?php
+                    $uploads     = $item['uploads'];
+                    $uploadCount = count($uploads);
+                    $isUpload    = ($item['category'] === 'files'
+                            && strtolower((string) $item['raw']['action']) === 'uploaded');
+                    $actorName   = $item['actor_name'];
+                    $initials    = memberInitials($actorName);
+                    $avatarBg    = memberAvatarBg($actorName, $memberPalette);
+                    $detailHtml  = htmlspecialchars($item['raw']['detail']);
+                    $taskUrl     = 'team_detail.php?id=' . $teamId . '#tasks';
+                    $fullTime    = date('d M Y H:i', strtotime($item['created_at']));
+                    $showTaskMeta = !empty($item['task_title']);
+
+                    if ($isUpload && $uploadCount > 1) {
+                        $uploadTaskIds = array();
+                        foreach ($uploads as $upload) {
+                            $uploadTaskIds[] = (int) $upload['task_id'];
+                        }
+                        $uploadTaskIds = array_unique($uploadTaskIds);
+                        $showTaskMeta = (count($uploadTaskIds) === 1 && !empty($item['task_id']));
+                    }
+
+                    $fileHtml = 'a file';
+                    if ($item['file']) {
+                        $fileHtml = '<a href="file_view.php?id=' . (int) $item['file']['id'] . '">'
+                                . htmlspecialchars($item['file']['file_name']) . '</a>';
+                    } elseif ($item['file_name'] !== '') {
+                        $fileHtml = htmlspecialchars($item['file_name']);
+                    }
+
+                    if ($item['category'] === 'tasks' && !empty($item['task_title'])) {
+                        $linkedTask = '<a href="' . $taskUrl . '">'
+                                . htmlspecialchars($item['task_title']) . '</a>';
+                        $detailHtml = str_replace(
+                                htmlspecialchars($item['task_title']),
+                                $linkedTask,
+                                $detailHtml
+                        );
+                    }
+                    ?>
+                    <div class="activity-item"
+                         data-category="<?php echo htmlspecialchars($item['category']); ?>">
+                        <div class="activity-avatar" style="background: <?php echo $avatarBg; ?>;">
+                            <?php echo htmlspecialchars($initials); ?>
+                        </div>
+
+                        <div class="activity-main">
+                            <div class="activity-line">
+                                <strong><?php echo htmlspecialchars($actorName); ?></strong>
+                                <?php if ($isUpload): ?>
+                                    uploaded
+                                    <?php if ($uploadCount > 1): ?>
+                                        <?php echo $uploadCount; ?> files
+                                    <?php else: ?>
+                                        <?php echo $fileHtml; ?>
+                                    <?php endif; ?>
+                                <?php elseif ($item['category'] === 'reviews'): ?>
+                                    reviewed <?php echo $fileHtml; ?>
+                                    <?php if ($item['status']): ?>
+                                        <span class="activity-review <?php echo strtolower($item['status']); ?>">
                                         <?php echo htmlspecialchars($item['status']); ?>
                                     </span>
-                                <?php endif; ?>
-                            <?php else: ?>
-                                <?php echo $detailHtml; ?>
-                            <?php endif; ?>
-                        </div>
-
-                        <?php if ($isUpload && $uploadCount > 1): ?>
-                            <div class="activity-uploads">
-                                <?php foreach ($uploads as $upload): ?>
-                                    <?php if ($upload['file']): ?>
-                                        <a href="file_view.php?id=<?php echo (int) $upload['file']['id']; ?>"
-                                           <?php if (!empty($upload['task_title'])): ?>
-                                               title="Task: <?php echo htmlspecialchars($upload['task_title']); ?>"
-                                           <?php endif; ?>>
-                                            <?php echo htmlspecialchars($upload['file']['file_name']); ?>
-                                        </a>
-                                    <?php else: ?>
-                                        <span><?php echo htmlspecialchars($upload['file_name'] ?: 'File'); ?></span>
                                     <?php endif; ?>
-                                <?php endforeach; ?>
+                                <?php else: ?>
+                                    <?php echo $detailHtml; ?>
+                                <?php endif; ?>
                             </div>
-                        <?php endif; ?>
 
-                        <div class="activity-meta">
-                            <?php if (!empty($item['team_name'])): ?>
-                                <a href="team_detail.php?id=<?php echo (int) $item['group_id']; ?>">
-                                    <?php echo htmlspecialchars($item['team_name']); ?>
-                                </a>
+                            <?php if ($isUpload && $uploadCount > 1): ?>
+                                <div class="activity-uploads">
+                                    <?php foreach ($uploads as $upload): ?>
+                                        <?php if ($upload['file']): ?>
+                                            <a href="file_view.php?id=<?php echo (int) $upload['file']['id']; ?>"
+                                                    <?php if (!empty($upload['task_title'])): ?>
+                                                        title="Task: <?php echo htmlspecialchars($upload['task_title']); ?>"
+                                                    <?php endif; ?>>
+                                                <?php echo htmlspecialchars($upload['file']['file_name']); ?>
+                                            </a>
+                                        <?php else: ?>
+                                            <span><?php echo htmlspecialchars($upload['file_name'] ?: 'File'); ?></span>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
                             <?php endif; ?>
-                            <?php if (!empty($item['project_name'])): ?>
-                                · <a href="project_detail.php?id=<?php echo (int) $item['project_id']; ?>">
-                                    <?php echo htmlspecialchars($item['project_name']); ?>
-                                </a>
-                            <?php endif; ?>
-                            <?php if ($showTaskMeta): ?>
-                                · <a href="<?php echo $taskUrl; ?>">
-                                    <?php echo htmlspecialchars($item['task_title']); ?>
-                                </a>
-                            <?php endif; ?>
+
+                            <div class="activity-meta">
+                                <?php if (!empty($item['team_name'])): ?>
+                                    <a href="team_detail.php?id=<?php echo (int) $item['group_id']; ?>">
+                                        <?php echo htmlspecialchars($item['team_name']); ?>
+                                    </a>
+                                <?php endif; ?>
+                                <?php if (!empty($item['project_name'])): ?>
+                                    · <a href="project_detail.php?id=<?php echo (int) $item['project_id']; ?>">
+                                        <?php echo htmlspecialchars($item['project_name']); ?>
+                                    </a>
+                                <?php endif; ?>
+                                <?php if ($showTaskMeta): ?>
+                                    · <a href="<?php echo $taskUrl; ?>">
+                                        <?php echo htmlspecialchars($item['task_title']); ?>
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <div class="activity-time" title="<?php echo htmlspecialchars($fullTime); ?>">
+                            <?php echo timeAgo($item['created_at']); ?>
                         </div>
                     </div>
+                <?php endforeach; ?>
+            </div>
 
-                    <div class="activity-time" title="<?php echo htmlspecialchars($fullTime); ?>">
-                        <?php echo timeAgo($item['created_at']); ?>
-                    </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
+            <?php if (count($mergedActivities) > 5): ?>
+                <button type="button" class="activity-show-more" id="activityShowMore">
+                    Show more (<?php echo count($mergedActivities) - 5; ?>)
+                </button>
+            <?php endif; ?>
 
-        <?php if (count($mergedActivities) > 5): ?>
-            <button type="button" class="activity-show-more" id="activityShowMore">
-                Show more (<?php echo count($mergedActivities) - 5; ?>)
-            </button>
-        <?php endif; ?>
-
-        <?php if (count($cleanupActivities) > 0): ?>
-            <details class="system-cleanup">
-                <summary>
-                    System cleanup
-                    <span><?php echo count($cleanupActivities); ?></span>
-                </summary>
-                <div class="cleanup-list">
-                    <?php foreach ($cleanupActivities as $item): ?>
-                        <div class="cleanup-item">
+            <?php if (count($cleanupActivities) > 0): ?>
+                <details class="system-cleanup">
+                    <summary>
+                        System cleanup
+                        <span><?php echo count($cleanupActivities); ?></span>
+                    </summary>
+                    <div class="cleanup-list">
+                        <?php foreach ($cleanupActivities as $item): ?>
+                            <div class="cleanup-item">
                             <span>
                                 <strong><?php echo htmlspecialchars($item['actor_name']); ?></strong>
                                 <?php echo htmlspecialchars($item['raw']['detail']); ?>
                             </span>
-                            <span title="<?php echo htmlspecialchars(date('d M Y H:i', strtotime($item['created_at']))); ?>">
+                                <span title="<?php echo htmlspecialchars(date('d M Y H:i', strtotime($item['created_at']))); ?>">
                                 <?php echo timeAgo($item['created_at']); ?>
                             </span>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </details>
-        <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </details>
+            <?php endif; ?>
 
         <?php endif; ?>
 
@@ -1374,96 +1379,96 @@ if (!$selectedMember && count($members) > 0) {
 </main>
 
 <script>
-(function () {
-    var buttons = Array.prototype.slice.call(document.querySelectorAll('.member-switch'));
-    var panels  = Array.prototype.slice.call(document.querySelectorAll('.member-panel'));
+    (function () {
+        var buttons = Array.prototype.slice.call(document.querySelectorAll('.member-switch'));
+        var panels  = Array.prototype.slice.call(document.querySelectorAll('.member-panel'));
 
-    function activate(memberId) {
+        function activate(memberId) {
+            buttons.forEach(function (button) {
+                var active = button.getAttribute('data-member') === memberId;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+
+            panels.forEach(function (panel) {
+                panel.hidden = panel.getAttribute('data-member-panel') !== memberId;
+            });
+
+            var url = new URL(window.location.href);
+            url.searchParams.set('member', memberId);
+            history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString());
+        }
+
         buttons.forEach(function (button) {
-            var active = button.getAttribute('data-member') === memberId;
-            button.classList.toggle('active', active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            button.addEventListener('click', function () {
+                activate(button.getAttribute('data-member'));
+            });
         });
-
-        panels.forEach(function (panel) {
-            panel.hidden = panel.getAttribute('data-member-panel') !== memberId;
-        });
-
-        var url = new URL(window.location.href);
-        url.searchParams.set('member', memberId);
-        history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString());
-    }
-
-    buttons.forEach(function (button) {
-        button.addEventListener('click', function () {
-            activate(button.getAttribute('data-member'));
-        });
-    });
-})();
+    })();
 </script>
 
 <script>
-(function () {
-    var filters = Array.prototype.slice.call(document.querySelectorAll('.activity-filter'));
-    var items   = Array.prototype.slice.call(document.querySelectorAll('.activity-item'));
-    var more    = document.getElementById('activityShowMore');
-    var current = <?php echo json_encode($activityType); ?>;
+    (function () {
+        var filters = Array.prototype.slice.call(document.querySelectorAll('.activity-filter'));
+        var items   = Array.prototype.slice.call(document.querySelectorAll('.activity-item'));
+        var more    = document.getElementById('activityShowMore');
+        var current = <?php echo json_encode($activityType); ?>;
 
-    function matching(filter) {
-        return items.filter(function (item) {
-            return filter === 'all' || item.getAttribute('data-category') === filter;
-        });
-    }
+        function matching(filter) {
+            return items.filter(function (item) {
+                return filter === 'all' || item.getAttribute('data-category') === filter;
+            });
+        }
 
-    function applyFilter(filter) {
-        current = filter;
+        function applyFilter(filter) {
+            current = filter;
+
+            filters.forEach(function (button) {
+                var active = button.getAttribute('data-filter') === filter;
+                button.classList.toggle('active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+
+            items.forEach(function (item) {
+                item.hidden = true;
+            });
+
+            var visibleItems = matching(filter);
+            visibleItems.forEach(function (item, index) {
+                item.hidden = index >= 5;
+            });
+
+            if (more) {
+                if (visibleItems.length > 5) {
+                    more.hidden = false;
+                    more.textContent = 'Show more (' + (visibleItems.length - 5) + ')';
+                } else {
+                    more.hidden = true;
+                }
+            }
+
+            var url = new URL(window.location.href);
+            url.searchParams.set('atype', filter);
+            history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString());
+        }
 
         filters.forEach(function (button) {
-            var active = button.getAttribute('data-filter') === filter;
-            button.classList.toggle('active', active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-
-        items.forEach(function (item) {
-            item.hidden = true;
-        });
-
-        var visibleItems = matching(filter);
-        visibleItems.forEach(function (item, index) {
-            item.hidden = index >= 5;
+            button.addEventListener('click', function () {
+                applyFilter(button.getAttribute('data-filter'));
+            });
         });
 
         if (more) {
-            if (visibleItems.length > 5) {
-                more.hidden = false;
-                more.textContent = 'Show more (' + (visibleItems.length - 5) + ')';
-            } else {
+            more.addEventListener('click', function () {
+                matching(current).forEach(function (item) {
+                    item.hidden = false;
+                });
                 more.hidden = true;
-            }
+            });
         }
 
-        var url = new URL(window.location.href);
-        url.searchParams.set('atype', filter);
-        history.replaceState(null, '', url.pathname + '?' + url.searchParams.toString());
-    }
-
-    filters.forEach(function (button) {
-        button.addEventListener('click', function () {
-            applyFilter(button.getAttribute('data-filter'));
-        });
-    });
-
-    if (more) {
-        more.addEventListener('click', function () {
-            matching(current).forEach(function (item) {
-                item.hidden = false;
-            });
-            more.hidden = true;
-        });
-    }
-
-    applyFilter(current);
-})();
+        applyFilter(current);
+    })();
 </script>
 
 <script src="teacher_ui.js?v=<?= filemtime('teacher_ui.js') ?>"></script>
