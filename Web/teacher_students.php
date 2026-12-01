@@ -342,7 +342,7 @@ if (!function_exists('studentInitials')) {
         <?php if (count($atRiskList) > 0): ?>
             <div class="risk-students">
                 <div class="risk-head">
-                    <h2>At Risk Students</h2>
+                    <h2>Late Students</h2>
                     <span><?php echo count($atRiskList); ?> student<?php echo count($atRiskList) === 1 ? '' : 's'; ?> with overdue tasks</span>
                 </div>
                 <div class="risk-track">
@@ -384,7 +384,7 @@ if (!function_exists('studentInitials')) {
                 'all'        => 'All',
                 'assigned'   => 'Assigned',
                 'unassigned' => 'Unassigned',
-                'risk'       => 'At Risk',
+                'risk'       => 'Late',
             );
             foreach ($filterDefs as $key => $label):
             ?>
@@ -407,7 +407,7 @@ if (!function_exists('studentInitials')) {
                         </div>
                         <div class="group-meta">
                             <?php if ($group['at_risk'] > 0): ?>
-                                <span class="group-flag risk"><?php echo (int) $group['at_risk']; ?> at risk</span>
+                                <span class="group-flag risk"><?php echo (int) $group['at_risk']; ?> late</span>
                             <?php endif; ?>
                             <?php if ($group['unassigned'] > 0): ?>
                                 <span class="group-flag unassigned"><?php echo (int) $group['unassigned']; ?> unassigned</span>

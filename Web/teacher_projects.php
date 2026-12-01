@@ -58,7 +58,7 @@ $sql = "
     LEFT JOIN `Teachers` t ON t.id = p.supervisor_id
     LEFT JOIN `Users`    u ON u.id = t.user_id
     LEFT JOIN `classes`  cl ON cl.id = p.class_id
-    WHERE p.status <> 'Archived'
+    WHERE p.status NOT IN ('Completed', 'Archived')
       AND p.supervisor_id = ?
     ORDER BY p.id
 ";
@@ -74,9 +74,9 @@ mysqli_stmt_close($stmt);
 
 
 // =========================================================
-// 2. Archived Projects
+// 2. Completed and archived projects
 // =========================================================
-$archivedProjects = array();
+$historicalProjects = array();
 
 $sql = "
     SELECT
@@ -87,6 +87,7 @@ $sql = "
         p.is_draft,
         p.progress,
         p.period_end,
+        p.status,
         cl.class_code,
         u.username AS supervisor_name,
         (SELECT GROUP_CONCAT(g.name SEPARATOR ', ')
@@ -96,7 +97,7 @@ $sql = "
     LEFT JOIN `Teachers` t ON t.id = p.supervisor_id
     LEFT JOIN `Users`    u ON u.id = t.user_id
     LEFT JOIN `classes`  cl ON cl.id = p.class_id
-    WHERE p.status = 'Archived'
+    WHERE p.status IN ('Completed', 'Archived')
       AND p.supervisor_id = ?
     ORDER BY p.id DESC
 ";
@@ -106,9 +107,19 @@ mysqli_stmt_bind_param($stmt, "i", $teacherId);
 mysqli_stmt_execute($stmt);
 $rs = mysqli_stmt_get_result($stmt);
 while ($row = mysqli_fetch_assoc($rs)) {
-    $archivedProjects[] = $row;
+    $historicalProjects[] = $row;
 }
 mysqli_stmt_close($stmt);
+
+$completedProjectCount = 0;
+$archivedProjectCount = 0;
+foreach ($historicalProjects as $project) {
+    if ($project['status'] === 'Completed') {
+        $completedProjectCount++;
+    } elseif ($project['status'] === 'Archived') {
+        $archivedProjectCount++;
+    }
+}
 
 $draftProjectCount = 0;
 $publishedProjectCount = 0;
@@ -192,8 +203,8 @@ if (isset($_GET['msg'])) {
                 <strong class="kpi-value"><?php echo $draftProjectCount; ?></strong>
             </div>
             <div class="kpi-item">
-                <span class="kpi-label">Archived</span>
-                <strong class="kpi-value"><?php echo count($archivedProjects); ?></strong>
+                <span class="kpi-label">Completed</span>
+                <strong class="kpi-value"><?php echo $completedProjectCount; ?></strong>
             </div>
         </div>
 
@@ -222,16 +233,19 @@ if (isset($_GET['msg'])) {
                             : '';
                     $deadlineMeta = '';
                     $deadlineClass = '';
-                    if (!empty($p['period_end'])) {
+                    if (in_array($p['status'], array('Completed', 'Archived'), true)) {
+                        $deadlineMeta = $p['status'] === 'Completed' ? 'Completed' : 'Archived';
+                    } elseif (!empty($p['period_end'])) {
                         $daysLeft = (int) floor((strtotime($p['period_end']) - strtotime(date('Y-m-d'))) / 86400);
                         if ($daysLeft < 0) {
-                            $deadlineMeta = abs($daysLeft) . ' days overdue';
+                            $overdueDays = abs($daysLeft);
+                            $deadlineMeta = $overdueDays . ' day' . ($overdueDays === 1 ? '' : 's') . ' overdue';
                             $deadlineClass = 'danger';
                         } elseif ($daysLeft === 0) {
                             $deadlineMeta = 'Due today';
                             $deadlineClass = 'warning';
                         } else {
-                            $deadlineMeta = $daysLeft . ' days left';
+                            $deadlineMeta = $daysLeft . ' day' . ($daysLeft === 1 ? '' : 's') . ' left';
                         }
                     }
                     ?>
@@ -321,33 +335,44 @@ if (isset($_GET['msg'])) {
             </div>
         <?php endif; ?>
 
-        <div class="section-heading archived-heading">
-            <h2>Archived Projects</h2>
-            <span><?php echo count($archivedProjects); ?> archived</span>
-        </div>
+        <details class="historical-projects">
+            <summary class="historical-summary">
+                <span>
+                    <strong>Completed Projects</strong>
+                    <small>
+                        <?php echo $completedProjectCount; ?> completed
+                        · <?php echo $archivedProjectCount; ?> archived
+                    </small>
+                </span>
+                <span class="historical-toggle" aria-hidden="true">+</span>
+            </summary>
 
-        <?php if (count($archivedProjects) === 0): ?>
-            <div class="archived-empty">
-                <strong>No archived projects</strong>
-                <span>Completed projects will appear here.</span>
-            </div>
-        <?php else: ?>
-            <div class="archived-list">
-                <?php foreach ($archivedProjects as $p): ?>
-                    <div class="archived-row">
+            <?php if (count($historicalProjects) === 0): ?>
+                <div class="archived-empty">
+                    <strong>No completed or archived projects</strong>
+                    <span>Finished projects will be kept here without taking up the active project grid.</span>
+                </div>
+            <?php else: ?>
+                <div class="archived-list">
+                    <?php foreach ($historicalProjects as $p): ?>
+                        <div class="archived-row">
                         <div>
                             <a href="project_detail.php?id=<?php echo (int) $p['id']; ?>">
                                 <?php echo htmlspecialchars($p['name']); ?>
                             </a>
-                            <span><?php echo htmlspecialchars($p['class_code'] ?: 'No class'); ?></span>
+                            <span>
+                                <?php echo htmlspecialchars($p['class_code'] ?: 'No class'); ?>
+                                · <?php echo htmlspecialchars($projectStatusLabels[$p['status']] ?? $p['status']); ?>
+                            </span>
                         </div>
                         <div><?php echo (int) $p['progress']; ?>% complete</div>
                         <div><?php echo $p['period_end'] ? date('M Y', strtotime($p['period_end'])) : '—'; ?></div>
                         <a href="project_detail.php?id=<?php echo (int) $p['id']; ?>">View</a>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </details>
 
     </div>
 </main>

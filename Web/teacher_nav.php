@@ -238,6 +238,16 @@ $avatarBg = $avatarPalette[abs(crc32($teacherName)) % count($avatarPalette)];
                 <span class="nav-dot" title="<?= (int) $navReviewCount ?> item<?= $navReviewCount === 1 ? '' : 's' ?> waiting for review" aria-label="<?= (int) $navReviewCount ?> items waiting for review"></span>
             <?php endif; ?>
         </a>
+        <a href="teacher_assessments.php"
+           class="item assessment-nav-item <?= $active==='assessments'?'active':'' ?>"
+           title="Assessments"
+           aria-label="Assessments">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>
+                <path d="m3 6 5-3 5 5 6-5"></path>
+            </svg>
+            <span class="nav-label">Assessments</span>
+        </a>
         <a href="teacher_files.php" class="item <?= $active==='files'?'active':'' ?>" title="Files" aria-label="Files">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>

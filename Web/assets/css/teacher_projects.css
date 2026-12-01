@@ -327,6 +327,50 @@
 }
 .archived-empty strong { color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .archived-empty span { color: var(--muted); font-size: 12px; }
+.historical-projects {
+    margin-top: 24px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface-solid);
+    overflow: hidden;
+}
+.historical-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
+}
+.historical-summary::-webkit-details-marker { display: none; }
+.historical-summary > span:first-child {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.historical-summary strong { font-size: 14px; }
+.historical-summary small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.historical-toggle {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 50%;
+    background: var(--sunken);
+    color: var(--ink-2);
+    font-size: 18px;
+    line-height: 1;
+    transition: transform var(--dur) var(--ease);
+}
+.historical-projects[open] .historical-toggle { transform: rotate(45deg); }
+.historical-projects .archived-list,
+.historical-projects .archived-empty {
+    border-width: 1px 0 0;
+    border-radius: 0;
+}
 .archived-list {
     overflow: hidden;
     border: 1px solid var(--line);
