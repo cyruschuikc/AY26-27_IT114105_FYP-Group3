@@ -1,30 +1,7 @@
 # AY26-27_IT114105_FYP-Group3
-> [Clicke here to know the Repository LICENSE]()
-
-## Developing Tools
-### Android Studio
-**Quick Download here ⬇️：**
-|[Panda4（recommend）](https://edgedl.me.gvt1.com/android/studio/install/2025.3.4.6/android-studio-panda4-windows.exe)|[Quail4](https://developer.android.com/studio?hl=zh-tw)|
-|-|-|
-### VS Code
-> [!NOTE]
-> Go to Microsoft Store download
-### XAMPP & xDebug
-[Install XAMPP and xDebug.pdf](https://github.com/user-attachments/files/32568564/Install.XAMPP.and.xDebug.pdf)
-#### XAMPP
-**Quick Download here ⬇️：**
-|[7.3.27-1（recommend）](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.27/xampp-portable-windows-x64-7.3.27-1-VC15-installer.exe/download)|[7.3.27-0](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.27/xampp-portable-windows-x64-7.3.27-0-VC15-installer.exe/download)|[7.3.26-1（recommend）](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.26/xampp-portable-windows-x64-7.3.26-1-VC15-installer.exe/download)|[7.3.26-0](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.26/xampp-portable-windows-x64-7.3.26-0-VC15-installer.exe/download)|
-|-|-|-|-|
-|[7.3.25-1（recommend）](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.25/xampp-portable-windows-x64-7.3.25-1-VC15-installer.exe/download)|[7.3.25-0](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.25/xampp-portable-windows-x64-7.3.25-0-VC15-installer.exe/download)|[7.3.24（recommend）](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.24/xampp-portable-windows-x64-7.3.24-0-VC15-installer.exe/download)|[7.3.23-0（recommend）](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/7.3.23/xampp-portable-windows-x64-7.3.23-0-VC15-installer.exe/download)|
-
-- [Click here to download other version](https://sourceforge.net/projects/xampp/files/XAMPP%20Windows/)
-#### xDebug
-[Quick download xDebug｜php_xdebug-2.9.8-7.3-vc15.dll](http://xdebug.org/files/php_xdebug-2.9.8-7.3-vc15.dll)
-### PhpStorme
-### MySQL
+> [Clicke here to know the Repository LICENSE](https://github.com/cyruschuikc/AY26-27_IT114105_FYP-Group3/blob/main/LICENSE)
 
 ## Teacher project module
-
 Teachers can create, edit, duplicate and publish projects from
 `Web/teacher_projects.php` → **Create Project**.
 
@@ -39,11 +16,9 @@ Teachers can create, edit, duplicate and publish projects from
 | Scheduled announcements and deadline reminders | `Web/project_cron.php` |
 
 Run the scheduler every few minutes (Windows Task Scheduler or cron):
-
 ```
 C:\xampp\php\php.exe C:\xampp\htdocs\AY26-27_IT114105_FYP-Group3\Web\project_cron.php
 ```
-
 Project attachments are stored in `Web/uploads/project_attachments/`.
 The complete schema, seed data, constraints and triggers are consolidated in
 the root-level `teambox.sql`. Import that single file into a fresh `teambox`
@@ -52,9 +27,7 @@ database; no separate migration SQL files are required.
 Announcements are delivered through in-app notifications only.
 
 ## Teacher group chat
-
 The teacher-side chat has its own two-pane inbox:
-
 | File | Purpose |
 |---|---|
 | `Web/teacher_messages.php` | Conversation list and message thread |
@@ -78,10 +51,8 @@ Teacher messages are stored in the existing `messages` table with
   `Waiting_Send` group to `Voting`.
 
 ## Teacher files view
-
 Recent Uploads lists task attachments only (shared-area files are excluded)
 and groups versions by file name, team, uploader and task:
-
 - one row per file group, showing the latest upload
 - `vN` chip opens the version history
 - `Resubmitted` appears when the latest upload is newer than the last rejection
@@ -89,16 +60,13 @@ and groups versions by file name, team, uploader and task:
   are excluded there too
 
 ## Teacher teams view
-
 The Teams page uses attention-first team cards instead of a wide table:
-
 - summary: total teams, awaiting approval, active teams and overdue tasks
 - status chips with counts and search by team, project or leader
 - progress bar, last activity and reason chips on each team
 - actions for View, Review request and Message team
 
 ## Teacher team detail
-
 - only the project supervisor can open a team detail page
 - the Project card shows course, supervisor, period, deadline countdown and
   the current milestone
@@ -117,16 +85,13 @@ The Teams page uses attention-first team cards instead of a wide table:
   Members use a horizontal switcher below them and stack on narrow screens
 
 ### Team approval rules
-
 - Teacher milestones are project-level and read-only for every team.
 - Student tasks belong to a single group.
 - Pending-approval teams can view project milestones only; team tasks,
   attachments, activity and chat stay locked until approval.
 
 ## Teacher dashboard
-
 The dashboard is action-focused:
-
 - **Needs Attention** links to pending reviews, group requests, overdue tasks
   and students with no uploads
 - **Upcoming Deadlines** merges tasks and milestones, including overdue items
