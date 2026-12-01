@@ -4,40 +4,23 @@
              → teacher_teams.css
    ========================================================= */
 
-.teams-kpi {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
-    margin-bottom: 16px;
-}
-.teams-kpi .kpi-item {
-    min-width: 0;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-card);
-    background: var(--surface-solid);
-    box-shadow: var(--shadow-item);
-}
-.teams-kpi .kpi-label {
-    display: block;
-    overflow: hidden;
+.teams-summary-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -4px 0 16px;
     color: var(--muted);
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-overflow: ellipsis;
-    text-transform: uppercase;
-    white-space: nowrap;
+    font-size: 12.5px;
 }
-.teams-kpi .kpi-value {
-    display: block;
-    margin-top: 4px;
+.teams-summary-line strong {
     color: var(--ink);
-    font-size: 25px;
+    font-size: 13.5px;
     font-variant-numeric: tabular-nums;
-    font-weight: 650;
-    line-height: 1.1;
 }
+.teams-summary-line .summary-separator { color: var(--line-strong); }
+.legacy-kpis { display: none; }
+.teacher-teams-page .content { min-width: 0; }
 .teams-control-bar {
     position: sticky;
     top: 12px;
@@ -85,7 +68,22 @@
     flex: 0 0 120px;
     min-width: 0;
 }
-.sort-filter { flex-basis: 128px; }
+.sort-filter {
+    display: flex;
+    flex: 0 0 190px;
+    align-items: center;
+    gap: 7px;
+}
+.sort-filter .sg-select {
+    flex: 1;
+    min-width: 0;
+}
+.visible-filter-label {
+    flex: 0 0 auto;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+}
 .class-filter .sg-select__trigger {
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
     font-size: 11px;
@@ -230,6 +228,9 @@
     gap: 14px;
     padding: 16px 14px;
 }
+.teams-results {
+    min-width: 0;
+}
 .team-card {
     position: relative;
     flex: 0 0 280px;
@@ -239,44 +240,44 @@
     border-radius: var(--r-card);
     background: var(--surface-solid);
     box-shadow: var(--shadow-item);
-    cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    transition: box-shadow 0.15s ease;
 }
-.team-card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--shadow-float);
-}
-.team-card.open { box-shadow: var(--shadow-float); }
 .team-card.attention-overdue {
     box-shadow: inset 4px 0 0 var(--danger), var(--shadow-item);
 }
 
 .card-top {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
 }
 .team-name {
+    overflow: hidden;
     color: var(--ink);
     font-size: 14px;
     font-weight: 700;
     line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .card-progress { margin-top: 14px; }
 .card-extra {
-    display: none;
+    display: block;
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid var(--line);
 }
-.team-card.open .card-extra { display: block; }
 .card-topic {
+    display: -webkit-box;
+    overflow: hidden;
     color: var(--ink-2);
     font-size: 12px;
     font-weight: 600;
-    text-align: right;
+    text-align: left;
     line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 .card-leader {
     margin-top: 6px;
@@ -357,6 +358,29 @@
     font-size: 12px;
 }
 .activity-line .danger { color: var(--danger); font-weight: 600; }
+.card-no-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 14px;
+    color: var(--muted);
+    font-size: 12px;
+}
+.card-no-tasks strong {
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+}
+.legacy-no-task-progress { display: none; }
+.attention-reason {
+    margin-top: 8px;
+    padding: 5px 8px;
+    border-radius: var(--r-item);
+    background: var(--alert-warning);
+    color: #8a5a00;
+    font-size: 11.5px;
+    font-weight: 600;
+}
 
 .card-footer {
     display: flex;
@@ -456,9 +480,199 @@
 }
 .teams-empty strong { color: var(--ink-2); font-size: 13.5px; }
 .teams-empty span { font-size: 12px; }
+.teams-empty-icon {
+    display: none;
+    width: 58px;
+    height: 58px;
+    place-items: center;
+    margin-bottom: 6px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+}
+.teams-empty-icon svg {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.teams-skeleton[hidden] { display: none; }
+.skeleton-heading,
+.skeleton-card span {
+    position: relative;
+    overflow: hidden;
+    background: #e9edf4;
+}
+.skeleton-heading::after,
+.skeleton-card span::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    transform: translateX(-100%);
+    animation: teams-skeleton-shimmer 1.25s ease-in-out infinite;
+    content: "";
+}
+.skeleton-heading {
+    width: 220px;
+    height: 28px;
+    margin-bottom: 18px;
+    border-radius: var(--r-item);
+}
+.skeleton-card-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+.skeleton-card {
+    display: flex;
+    min-height: 190px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface-solid);
+}
+.skeleton-card span {
+    display: block;
+    height: 12px;
+    border-radius: var(--r-pill);
+}
+.skeleton-card span:nth-child(1) { width: 42%; height: 18px; }
+.skeleton-card span:nth-child(2) { width: 72%; }
+.skeleton-card span:nth-child(3) { width: 100%; height: 6px; margin-top: 18px; }
+.skeleton-card span:nth-child(4) { width: 55%; margin-top: auto; }
+
+@keyframes teams-skeleton-shimmer {
+    to { transform: translateX(100%); }
+}
+
+@media (min-width: 901px) {
+    .teacher-teams-page .content {
+        max-width: 1200px;
+        padding-top: 48px;
+    }
+    .teacher-teams-page h1 {
+        margin-bottom: 8px;
+        font-size: 24px;
+    }
+    .teams-summary-line {
+        margin-bottom: 24px;
+        font-size: 13px;
+    }
+    .teams-control-bar {
+        gap: 12px;
+        margin-bottom: 24px;
+        padding: 12px;
+    }
+    .project-groups { gap: 24px; }
+    .project-group {
+        border-radius: 24px;
+        box-shadow: var(--shadow-item);
+    }
+    .project-group-head { padding: 16px 22px; }
+    .team-cards {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 20px;
+        padding: 24px;
+    }
+    .team-card {
+        grid-column: span 4;
+        min-height: 210px;
+        padding: 18px;
+        transition:
+            transform 180ms ease,
+            box-shadow 180ms ease,
+            border-color 180ms ease;
+    }
+    .team-card:hover {
+        border-color: var(--line-strong);
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-float);
+    }
+    .teams-empty {
+        min-height: 300px;
+        gap: 9px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-card);
+        background: var(--surface-solid);
+    }
+    .teams-empty-icon { display: grid; }
+    .teams-empty .team-action { margin-top: 8px; }
+}
 
 @media (max-width: 900px) {
-    .teams-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .teams-summary-line { display: none; }
+    .legacy-kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+    }
+    .legacy-kpis .kpi-item {
+        min-width: 0;
+        padding: 16px 18px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-card);
+        background: var(--surface-solid);
+        box-shadow: var(--shadow-item);
+    }
+    .legacy-kpis .kpi-label {
+        display: block;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-overflow: ellipsis;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .legacy-kpis .kpi-value {
+        display: block;
+        margin-top: 4px;
+        color: var(--ink);
+        font-size: 25px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 650;
+        line-height: 1.1;
+    }
+    .visible-filter-label { display: none; }
+    .sort-filter { flex-basis: 128px; }
+    .team-card {
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .team-card:hover {
+        transform: translateY(-4px);
+        box-shadow: var(--shadow-float);
+    }
+    .card-top {
+        align-items: flex-start;
+        flex-direction: row;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .team-name {
+        overflow: visible;
+        white-space: normal;
+    }
+    .card-topic {
+        display: block;
+        overflow: visible;
+        text-align: right;
+        -webkit-line-clamp: unset;
+    }
+    .card-extra { display: none; }
+    .team-card.open .card-extra { display: block; }
+    .card-no-tasks,
+    .attention-reason { display: none; }
+    .legacy-no-task-progress { display: block; margin-top: 14px; }
+
     .teams-control-bar {
         position: static;
         align-items: stretch;
@@ -472,5 +686,19 @@
         order: 3;
         width: 100%;
         margin-left: 0;
+    }
+    .teams-skeleton { display: none !important; }
+}
+
+@media (min-width: 901px) and (max-width: 1240px) {
+    .team-card { grid-column: span 6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .team-card,
+    .skeleton-heading::after,
+    .skeleton-card span::after {
+        animation: none;
+        transition: none;
     }
 }

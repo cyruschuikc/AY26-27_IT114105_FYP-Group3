@@ -148,8 +148,6 @@ $stmt = mysqli_prepare($conn, "
     SELECT
         t.group_id,
         t.assigned_to AS student_id,
-        COUNT(DISTINCT t.id) AS total_tasks,
-        COUNT(DISTINCT CASE WHEN t.status = 'Completed' THEN t.id END) AS done_tasks,
         COUNT(DISTINCT CASE
             WHEN t.status <> 'Completed'
              AND t.due_date IS NOT NULL
@@ -182,8 +180,6 @@ foreach ($students as &$student) {
     $student['teams'] = isset($memberships[$sid]) ? $memberships[$sid] : array();
     $student['is_assigned'] = count($student['teams']) > 0;
     $studentAtRisk = false;
-    $doneTasks = 0;
-    $totalTasks = 0;
     $overdueTasks = 0;
 
     usort($student['teams'], function ($a, $b) {
@@ -201,8 +197,6 @@ foreach ($students as &$student) {
         $teamId = (int) $team['team_id'];
         $metric = isset($metrics[$teamId][$sid]) ? $metrics[$teamId][$sid] : null;
         if ($metric) {
-            $doneTasks += (int) $metric['done_tasks'];
-            $totalTasks += (int) $metric['total_tasks'];
             $overdueTasks += (int) $metric['overdue_tasks'];
         }
         if ($overdueTasks > 0) {
@@ -210,8 +204,6 @@ foreach ($students as &$student) {
         }
     }
     $student['search_text'] = strtolower(implode(' ', $searchParts));
-    $student['done_tasks'] = $doneTasks;
-    $student['total_tasks'] = $totalTasks;
     $student['overdue_tasks'] = $overdueTasks;
 
     $primaryTeam = null;
@@ -359,48 +351,51 @@ if (!function_exists('studentInitials')) {
                                 <div class="risk-name"><?php echo htmlspecialchars($riskStudent['name']); ?></div>
                                 <div class="risk-meta"><?php echo htmlspecialchars($riskTeamName); ?></div>
                             </div>
+                            <span class="risk-overdue risk-overdue-desktop"><?= (int) $riskStudent['overdue_tasks'] ?> overdue</span>
                         </a>
                     <?php endforeach; ?>
                 </div>
             </div>
         <?php endif; ?>
 
-        <div class="student-toolbar">
-            <div class="field field-search">
-                <div class="search-box">
-                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                        <circle cx="11" cy="11" r="7"></circle>
-                        <path d="m20 20-3.6-3.6"></path>
-                    </svg>
-                    <input type="search" id="studentSearch"
-                           placeholder="Search name, student ID, class, team or project">
+        <div class="student-control-bar">
+            <div class="student-toolbar">
+                <div class="field field-search">
+                    <div class="search-box">
+                        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <path d="m20 20-3.6-3.6"></path>
+                        </svg>
+                        <input type="search" id="studentSearch"
+                               placeholder="Search name, student ID, class, team or project">
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div class="student-filters">
-            <?php
-            $filterDefs = array(
-                'all'        => 'All',
-                'assigned'   => 'Assigned',
-                'unassigned' => 'Unassigned',
-                'risk'       => 'Late',
-            );
-            foreach ($filterDefs as $key => $label):
-            ?>
-                <button type="button"
-                        class="student-filter <?php echo $key === 'all' ? 'active' : ''; ?>"
-                        data-filter="<?php echo $key; ?>">
-                    <?php echo htmlspecialchars($label); ?>
-                    <span><?php echo (int) $filterCounts[$key]; ?></span>
-                </button>
-            <?php endforeach; ?>
+            <div class="student-filters">
+                <?php
+                $filterDefs = array(
+                    'all'        => 'All',
+                    'assigned'   => 'Assigned',
+                    'unassigned' => 'Unassigned',
+                    'risk'       => 'Late',
+                );
+                foreach ($filterDefs as $key => $label):
+                ?>
+                    <button type="button"
+                            class="student-filter <?php echo $key === 'all' ? 'active' : ''; ?>"
+                            data-filter="<?php echo $key; ?>">
+                        <?php echo htmlspecialchars($label); ?>
+                        <span><?php echo (int) $filterCounts[$key]; ?></span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
         </div>
 
         <div class="student-groups">
             <?php foreach ($groupedStudents as $group): ?>
                 <div class="student-group">
-                    <button type="button" class="student-group-head" aria-expanded="false">
+                    <div class="student-group-head">
                         <div class="group-title">
                             <span class="group-class"><?php echo htmlspecialchars($group['class_code']); ?></span>
                             <span class="group-count"><?php echo (int) $group['count']; ?> students</span>
@@ -413,25 +408,22 @@ if (!function_exists('studentInitials')) {
                                 <span class="group-flag unassigned"><?php echo (int) $group['unassigned']; ?> unassigned</span>
                             <?php endif; ?>
                         </div>
-                    </button>
+                    </div>
 
                     <div class="student-head">
                         <span>Student</span>
                         <span>Team</span>
                     </div>
 
-                    <?php foreach ($group['students'] as $studentIndex => $student): ?>
+                    <?php foreach ($group['students'] as $student): ?>
                         <?php
                         $initials = studentInitials($student['name']);
-                        $pct = $student['total_tasks'] > 0
-                                ? (int) round($student['done_tasks'] / $student['total_tasks'] * 100)
-                                : 0;
                         $statusKey = $student['is_assigned'] ? 'assigned' : 'unassigned';
                         $rowClass = $student['overdue_tasks'] > 0
                                 ? 'risk'
                                 : ($student['is_assigned'] ? '' : 'unassigned');
                         ?>
-                        <div class="student-row <?php echo $rowClass . ($studentIndex >= 5 ? ' extra' : ''); ?>"
+                        <div class="student-row <?php echo $rowClass; ?>"
                              data-status="<?php echo $statusKey; ?>"
                              data-risk="<?php echo $student['overdue_tasks'] > 0 ? '1' : '0'; ?>"
                              data-search="<?php echo htmlspecialchars($student['search_text'] . ' ' . $statusKey); ?>">
@@ -457,10 +449,12 @@ if (!function_exists('studentInitials')) {
                                    href="team_detail.php?id=<?php echo (int) $team['team_id']; ?>">
                                     <?php echo htmlspecialchars($team['team_name']); ?>
                                 </a>
-                                <span class="role-tag <?php echo htmlspecialchars($team['role']); ?>"
-                                      title="<?php echo htmlspecialchars($team['team_name'] . ' - ' . ucfirst($team['role'])); ?>">
-                                    <?php echo htmlspecialchars(ucfirst($team['role'])); ?>
-                                </span>
+                                <?php if ($team['role'] === 'leader'): ?>
+                                    <span class="role-tag leader desktop-role-tag">Leader</span>
+                                    <span class="role-tag leader mobile-role-tag">Leader</span>
+                                <?php else: ?>
+                                    <span class="role-tag mobile-role-tag">Member</span>
+                                <?php endif; ?>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <span class="unassigned-pill">Unassigned</span>
@@ -470,7 +464,7 @@ if (!function_exists('studentInitials')) {
                         </div>
                     <?php endforeach; ?>
                     <?php if ($group['count'] > 5): ?>
-                        <button type="button" class="group-expand">
+                        <button type="button" class="group-expand" aria-expanded="false">
                             + <?php echo (int) ($group['count'] - 5); ?> more
                         </button>
                     <?php endif; ?>
@@ -478,7 +472,16 @@ if (!function_exists('studentInitials')) {
             <?php endforeach; ?>
 
             <div class="student-empty" id="studentEmpty" hidden>
-                No students match your search or filter.
+                <span class="student-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-3.6-3.6M8.5 11h5"></path>
+                    </svg>
+                </span>
+                <strong>No students match your filter</strong>
+                <span>Try another search term or show all students.</span>
+                <button type="button" id="studentClearFilters">Clear filters</button>
+                <span class="student-empty-legacy">No students match your search or filter.</span>
             </div>
         </div>
 
@@ -488,42 +491,71 @@ if (!function_exists('studentInitials')) {
 <script>
 (function () {
     var rows = Array.prototype.slice.call(document.querySelectorAll('.student-row'));
+    var groups = Array.prototype.slice.call(document.querySelectorAll('.student-group'));
     var buttons = Array.prototype.slice.call(document.querySelectorAll('.student-filter'));
     var search = document.getElementById('studentSearch');
     var empty = document.getElementById('studentEmpty');
+    var smallView = window.matchMedia('(max-width: 900px)');
     var current = 'all';
+
+    function rowMatches(row, query) {
+        var status = row.getAttribute('data-status');
+        var risk = row.getAttribute('data-risk') === '1';
+        var matchesFilter = current === 'all'
+            || (current === 'risk' ? risk : status === current);
+        var matchesSearch = query === ''
+            || (row.getAttribute('data-search') || '').indexOf(query) !== -1;
+        return matchesFilter && matchesSearch;
+    }
+
+    function updateGroup(group, query) {
+        var groupRows = Array.prototype.slice.call(group.querySelectorAll('.student-row'));
+        var matching = groupRows.filter(function (row) {
+            return rowMatches(row, query);
+        });
+        var expandBtn = group.querySelector('.group-expand');
+        var expanded = group.classList.contains('expanded');
+        var remaining = Math.max(0, matching.length - 5);
+
+        if (remaining === 0) {
+            group.classList.remove('expanded');
+            expanded = false;
+        }
+
+        groupRows.forEach(function (row) {
+            var matchIndex = matching.indexOf(row);
+            row.hidden = matchIndex === -1 || (!expanded && matchIndex >= 5);
+        });
+
+        if (expandBtn) {
+            expandBtn.hidden = remaining === 0;
+            expandBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+            expandBtn.textContent = expanded ? 'Show less' : ('+ ' + remaining + ' more');
+        }
+
+        group.hidden = matching.length === 0;
+        return matching.length === 0
+            ? 0
+            : Math.min(matching.length, expanded ? matching.length : 5);
+    }
 
     function applyFilters() {
         var query = search.value.trim().toLowerCase();
         var visible = 0;
 
-        rows.forEach(function (row) {
-            var status = row.getAttribute('data-status');
-            var risk = row.getAttribute('data-risk') === '1';
-            var matchesFilter = current === 'all'
-                || (current === 'risk' ? risk : status === current);
-            var matchesSearch = query === ''
-                || (row.getAttribute('data-search') || '').indexOf(query) !== -1;
-            var show = matchesFilter && matchesSearch;
+        groups.forEach(function (group) {
+            visible += updateGroup(group, query);
+        });
 
-            row.hidden = !show;
-            if (show) {
-                row.classList.toggle('alt', visible % 2 === 1);
-                visible++;
-            } else {
-                row.classList.remove('alt');
-            }
+        var visibleRows = rows.filter(function (row) { return !row.hidden; });
+        visibleRows.forEach(function (row, index) {
+            row.classList.toggle('alt', smallView.matches && index % 2 === 1);
+        });
+        rows.forEach(function (row) {
+            if (row.hidden) row.classList.remove('alt');
         });
 
         empty.hidden = visible > 0;
-
-        document.querySelectorAll('.student-group').forEach(function (group) {
-            var anyVisible = Array.prototype.some.call(
-                group.querySelectorAll('.student-row'),
-                function (row) { return !row.hidden; }
-            );
-            group.hidden = !anyVisible;
-        });
 
         buttons.forEach(function (button) {
             var active = button.getAttribute('data-filter') === current;
@@ -540,29 +572,39 @@ if (!function_exists('studentInitials')) {
     });
 
     search.addEventListener('input', applyFilters);
-    applyFilters();
 
-    document.querySelectorAll('.student-group').forEach(function (group) {
+    document.getElementById('studentClearFilters').addEventListener('click', function () {
+        search.value = '';
+        current = 'all';
+        applyFilters();
+        search.focus();
+    });
+
+    groups.forEach(function (group) {
         var head = group.querySelector('.student-group-head');
         var expandBtn = group.querySelector('.group-expand');
-        var extraCount = group.querySelectorAll('.student-row.extra').length;
 
         function toggle() {
-            var expanded = group.classList.toggle('expanded');
-            head.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-            if (expandBtn) {
-                expandBtn.textContent = expanded ? 'Show less' : ('+ ' + extraCount + ' more');
-            }
+            group.classList.toggle('expanded');
+            applyFilters();
         }
 
-        head.addEventListener('click', toggle);
-        if (expandBtn) {
+        if (expandBtn && !expandBtn.hidden) {
             expandBtn.addEventListener('click', function (event) {
                 event.stopPropagation();
                 toggle();
             });
         }
+        if (head) {
+            head.addEventListener('click', function () {
+                if (smallView.matches) {
+                    toggle();
+                }
+            });
+        }
     });
+
+    applyFilters();
 })();
 </script>
 

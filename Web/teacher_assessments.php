@@ -45,6 +45,8 @@ $stmt = mysqli_prepare($conn, "
     FROM `projects` p
     LEFT JOIN `courses` c ON c.id = p.course_id
     WHERE p.supervisor_id = ?
+      AND p.status = 'Completed'
+      AND p.progress = 100
       AND EXISTS (
           SELECT 1
           FROM `milestones` m

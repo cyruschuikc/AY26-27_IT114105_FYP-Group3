@@ -176,7 +176,6 @@ mysqli_stmt_close($stmt);
 $totalTeams = count($allTeams);
 $awaitingApproval = 0;
 $activeTeams = 0;
-$overdueTasks = 0;
 $overdueTeams = 0;
 
 $statusCounts = array(
@@ -204,7 +203,6 @@ foreach ($allTeams as &$team) {
         }
     }
 
-    $overdueTasks += $overdue;
     if ($overdue > 0) {
         $overdueTeams++;
         $statusCounts['overdue']++;
@@ -398,7 +396,7 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
     <link rel="stylesheet" href="assets/css/teacher_teams.css?v=<?= filemtime('assets/css/teacher_teams.css') ?>">
     <link rel="stylesheet" href="teacher_ui.css?v=<?= filemtime('teacher_ui.css') ?>">
 </head>
-<body class="sg-teacher">
+<body class="sg-teacher teacher-teams-page">
 
 <?php include 'teacher_nav.php'; ?>
 
@@ -407,7 +405,7 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
 
         <h1>Teams</h1>
 
-        <div class="teams-kpi">
+        <div class="teams-kpi legacy-kpis">
             <div class="kpi-item">
                 <span class="kpi-label">Total Teams</span>
                 <strong class="kpi-value"><?php echo (int) $totalTeams; ?></strong>
@@ -424,6 +422,14 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
                 <span class="kpi-label">Overdue Teams</span>
                 <strong class="kpi-value"><?php echo (int) $overdueTeams; ?></strong>
             </div>
+        </div>
+
+        <div class="teams-summary-line" aria-label="Team summary">
+            <span><strong><?= (int) $totalTeams ?></strong> teams</span>
+            <span class="summary-separator">·</span>
+            <span><strong><?= (int) $awaitingApproval ?></strong> awaiting approval</span>
+            <span class="summary-separator">·</span>
+            <span class="<?= $overdueTeams > 0 ? 'danger-text' : '' ?>"><strong><?= (int) $overdueTeams ?></strong> overdue</span>
         </div>
 
         <div class="teams-control-bar">
@@ -445,7 +451,7 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
                     </select>
                 </div>
                 <div class="class-filter sort-filter">
-                    <label for="sortFilter" class="sr-only">Sort teams</label>
+                    <label for="sortFilter" class="visible-filter-label">Sort</label>
                     <select id="sortFilter" name="sort" onchange="this.form.submit()">
                         <option value="attention" <?= $sort === 'attention' ? 'selected' : '' ?>>Needs attention</option>
                         <option value="project" <?= $sort === 'project' ? 'selected' : '' ?>>Project</option>
@@ -481,8 +487,16 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
             </nav>
         </div>
 
+        <div class="teams-results" id="teamsResults">
         <?php if (count($filteredTeams) === 0): ?>
             <div class="teams-empty">
+                <span class="teams-empty-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                        <path d="m3 9 9-5 9 5-9 5-9-5Z"></path>
+                        <path d="M6 11.5V16c2.5 2 9.5 2 12 0v-4.5M21 9v6"></path>
+                        <path d="M8.5 18.5h7"></path>
+                    </svg>
+                </span>
                 <strong>No teams match your filters.</strong>
                 <span>Try another search term or clear the current filters.</span>
                 <a href="teacher_teams.php" class="team-action">Clear filters</a>
@@ -491,7 +505,8 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
 
         <div class="project-groups">
             <?php foreach ($groupedTeams as $group): ?>
-                <details class="project-group" open>
+                <details class="project-group"
+                         <?= ($group['awaiting'] > 0 || $group['overdue_teams'] > 0) ? 'open' : '' ?>>
                     <summary class="project-group-head">
                         <div class="project-group-title">
                             <span>
@@ -545,6 +560,13 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
                         $displayTopic = $team['topic_mode'] === 'Fixed'
                                 ? $team['fixed_topic_title']
                                 : $team['topic_title'];
+                        $attentionReason = '';
+                        foreach ($team['reasons'] as $reason) {
+                            if (stripos($reason, 'overdue') === false) {
+                                $attentionReason = $reason;
+                                break;
+                            }
+                        }
                         $canMessage = ($pending === 0
                                 && in_array($team['status'], array('Voting', 'Executing'), true));
                         ?>
@@ -554,22 +576,41 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
                                 <span class="card-topic"><?= htmlspecialchars($displayTopic ?: ($team['topic_mode'] === 'Self' ? 'Awaiting proposal' : 'Not selected')) ?></span>
                             </div>
 
-                            <div class="card-progress">
-                                <div class="progress-line">
-                                    <strong><?= $total > 0 ? $done . ' / ' . $total : 'No tasks' ?></strong>
+                            <?php if ($total > 0): ?>
+                                <div class="card-progress">
+                                    <div class="progress-line">
+                                        <strong><?= $done ?> / <?= $total ?></strong>
+                                    </div>
+                                    <div class="progress-track" aria-label="Task progress <?= $pct ?>%">
+                                        <div class="progress-fill" style="width: <?= $pct ?>%;"></div>
+                                    </div>
+                                    <div class="activity-line">
+                                        <?php if ($overdue > 0): ?>
+                                            <span class="danger"><?= $overdue ?> overdue</span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($team['next_deadline'])): ?>
+                                            <?php if ($overdue > 0): ?> · <?php endif; ?>Due <?= date('d M', strtotime($team['next_deadline'])) ?>
+                                        <?php endif; ?>
+                                    </div>
                                 </div>
-                                <div class="progress-track" aria-label="Task progress">
-                                    <div class="progress-fill" style="width: <?= $pct ?>%;"></div>
-                                </div>
-                                <div class="activity-line">
-                                    <?php if ($overdue > 0): ?>
-                                        <span class="danger"><?= $overdue ?> overdue</span>
+                            <?php else: ?>
+                                <div class="card-no-tasks">
+                                    <strong>No tasks yet</strong>
+                                    <?php if ($attentionReason !== ''): ?>
+                                        <span><?= htmlspecialchars($attentionReason) ?></span>
                                     <?php endif; ?>
-                                    <?php if (!empty($team['next_deadline'])): ?>
-                                        <?php if ($overdue > 0): ?> · <?php endif; ?>Due <?= date('d M', strtotime($team['next_deadline'])) ?>
-                                    <?php endif; ?>
                                 </div>
-                            </div>
+                                <div class="card-progress legacy-no-task-progress">
+                                    <div class="progress-line"><strong>No tasks</strong></div>
+                                    <div class="progress-track" aria-label="Task progress">
+                                        <div class="progress-fill" style="width: 0%;"></div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($attentionReason !== '' && $total > 0): ?>
+                                <div class="attention-reason">Attention · <?= htmlspecialchars($attentionReason) ?></div>
+                            <?php endif; ?>
 
                             <div class="card-extra">
                                 <?php
@@ -611,6 +652,22 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
                 </details>
             <?php endforeach; ?>
         </div>
+        </div>
+
+        <div class="teams-skeleton" id="teamsSkeleton" hidden aria-live="polite" aria-label="Loading teams">
+            <div class="skeleton-heading"></div>
+            <div class="skeleton-card-grid">
+                <div class="skeleton-card">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+                <div class="skeleton-card">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+                <div class="skeleton-card">
+                    <span></span><span></span><span></span><span></span>
+                </div>
+            </div>
+        </div>
 
     </div>
 </main>
@@ -618,12 +675,47 @@ $hasFilters = ($search !== '' || $status !== 'all' || $classFilter !== 'all'
 <script src="teacher_ui.js?v=<?= filemtime('teacher_ui.js') ?>"></script>
 <script>
 (function () {
-    var cards = document.querySelectorAll('.team-card');
-    cards.forEach(function (card) {
-        card.addEventListener('click', function (e) {
-            if (e.target.closest('a, button, summary, select, input')) return;
+    var mobile = window.matchMedia('(max-width: 900px)');
+    if (!mobile.matches) return;
+
+    document.querySelectorAll('.project-group').forEach(function (group) {
+        group.open = true;
+    });
+
+    document.querySelectorAll('.team-card').forEach(function (card) {
+        card.addEventListener('click', function (event) {
+            if (event.target.closest('a, button, summary, select, input')) return;
             card.classList.toggle('open');
         });
+    });
+})();
+</script>
+<script>
+(function () {
+    var form = document.querySelector('.team-search');
+    var results = document.getElementById('teamsResults');
+    var skeleton = document.getElementById('teamsSkeleton');
+    var desktop = window.matchMedia('(min-width: 901px)');
+    if (!form || !results || !skeleton) return;
+
+    function showSkeleton() {
+        if (!desktop.matches) return;
+        results.hidden = true;
+        skeleton.hidden = false;
+    }
+
+    form.addEventListener('submit', showSkeleton);
+
+    document.querySelectorAll('.segmented-filter a, .team-search .team-action').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            showSkeleton();
+        });
+    });
+
+    window.addEventListener('pageshow', function () {
+        skeleton.hidden = true;
+        results.hidden = false;
     });
 })();
 </script>
