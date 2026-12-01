@@ -128,7 +128,10 @@ if (!function_exists('teacherChatMessages')) {
             $stmt = mysqli_prepare($conn, "
                 SELECT
                     m.id, m.content, m.created_at, m.sender_id, m.sender_user_id,
-                    m.attachment_id, f.file_name AS attachment_name,
+                    m.attachment_id,
+                    f.file_name AS attachment_name,
+                    f.file_size AS attachment_size,
+                    f.file_type AS attachment_type,
                     COALESCE(su.username, stu.username) AS sender_name,
                     CASE WHEN m.sender_user_id IS NOT NULL THEN 'teacher'
                          ELSE COALESCE(gm.role, 'member') END AS sender_role
@@ -151,7 +154,10 @@ if (!function_exists('teacherChatMessages')) {
                 SELECT * FROM (
                     SELECT
                         m.id, m.content, m.created_at, m.sender_id, m.sender_user_id,
-                        m.attachment_id, f.file_name AS attachment_name,
+                        m.attachment_id,
+                        f.file_name AS attachment_name,
+                        f.file_size AS attachment_size,
+                        f.file_type AS attachment_type,
                         COALESCE(su.username, stu.username) AS sender_name,
                         CASE WHEN m.sender_user_id IS NOT NULL THEN 'teacher'
                              ELSE COALESCE(gm.role, 'member') END AS sender_role

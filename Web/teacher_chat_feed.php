@@ -75,6 +75,8 @@ foreach ($rows as $m) {
         'day_label'       => date('d M Y', $ts),
         'attachment_id'   => (int) $m['attachment_id'],
         'attachment_name' => (string) $m['attachment_name'],
+        'attachment_size' => (string) $m['attachment_size'],
+        'attachment_type' => (string) $m['attachment_type'],
     );
 
     if ((int) $m['id'] > $maxId) {
