@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context=".LoginActivity">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <ImageView
+            android:id="@+id/signBG"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            app:srcCompat="@drawable/colorsign" />
+
+        <!-- 2. 前景 Login 表單層 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_margin="24dp"
+            android:background="#E6FFFFFF"
+            android:orientation="vertical"
+            android:padding="2dp"
+            android:translationY="40dp">
+
+            <!-- Logo -->
+            <ImageView
+                android:id="@+id/iLock"
+                android:layout_width="140dp"
+                android:layout_height="140dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="1px"
+                android:adjustViewBounds="true"
+                android:scaleType="fitCenter"
+                android:src="@android:drawable/ic_lock_lock" />
+
+            <!-- 標題 -->
+            <TextView
+                android:id="@+id/tvLogin"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginBottom="20dp"
+                android:text="Sign-in Your Account"
+                android:textColor="#111827"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <!-- 帳號 / Email 輸入框 -->
+            <EditText
+                android:id="@+id/etUID"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginBottom="12dp"
+                android:background="@android:drawable/edit_text"
+                android:hint="pls enter your user id"
+                android:inputType="textEmailAddress"
+                android:paddingHorizontal="12dp"
+                android:textSize="15sp" />
+
+            <!-- 密碼輸入框 -->
+            <EditText
+                android:id="@+id/etPasswd"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginBottom="20dp"
+                android:background="@android:drawable/edit_text"
+                android:hint="pls enter your password"
+                android:inputType="textPassword"
+                android:paddingHorizontal="12dp"
+                android:textSize="15sp" />
+
+            <!-- 登入按鈕 -->
+            <Button
+                android:id="@+id/btLogin"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="LOGIN"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btForget"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="FORGET PASSWORD" />
+
+            <Button
+                android:id="@+id/btRegist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Not have accout? Resgist Here！" />
+
+        </LinearLayout>
+    </FrameLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,259 +1,367 @@
-package com.example.teambox_sk2;
+package com.example.teambox_alpha;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.os.Bundle;
-import android.util.Log;
-import android.view.Menu;
-import android.view.MenuInflater;
-import android.view.MenuItem;
-import android.widget.ImageButton;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.Toolbar;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-import com.example.teambox_sk2.dbDefinder.fyp03DB;
-import com.example.teambox_sk2.dbDefinder.fyp03Factory;
-import com.example.teambox_sk2.dbDefinder.fyp03Adaptee;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 public class StuHomeActivity extends AppCompatActivity {
 
-    private static final String TAG = "StuHomeActivityLifecycle";
-
-    private TextView welBackMsg, tvActiveProjects, tvNotifications, tvAssignedTasks, tvCompletedTasks, tvProgressText, tvProgressPercentage;
-    private ProgressBar progressBar;
-    private ImageButton ibViewProjects, ibViewTasks, ibViewTeams, ibSD, ibChat;
-
-    private fyp03DB databaseAccessor;
+    private TeamBoxMetaDBhelper METAdbHelper;
+    private int currentUserId = -1;
     private String currentUsername = "";
-    private String userRole = "";
-    private String userToken = "";
-    private long loginTime = 0;
+    private String currentEmail = "";
+    private String currentRole = "";
+    private int currentStudentId = -1;
+    private int selectedProjectId = -1;
+
+    private TextView tvWellBack;
+    private FrameLayout flNotificationBtn;
+    private TextView tvUnread;
+    private Spinner spProjects;
+    private TextView tvProgress;
+    private ProgressBar pbProgress;
+    private TextView tvPeriod;
+
+    private TextView tvStatTodoCount;
+    private TextView tvStatInProgressCount;
+    private TextView tvStatCompletedCount;
+    private TextView tvStatPendingReviewsCount;
+    private TextView tvStatReviewedCount;
+    private TextView tvStatDraftFileCount;
+
+    private Button btTask;
+    private Button btChat;
+    private Button btFiles;
+    private Button btMilestones;
+    private Button btProjects;
+    private Button btTeams;
+
+    private final List<ProjectSummary> projectList = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
-        fyp03Adaptee.initializeContext(this);
-
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_stu_home);
 
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (v, insets) -> {
-            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
-            return insets;
-        });
+        View rootView = findViewById(android.R.id.content);
+        if (rootView != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
+                Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                return insets;
+            });
+        }
 
-        Toolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
-
-        extractIntentData();
+        METAdbHelper = new TeamBoxMetaDBhelper(this);
         initViews();
-        initDatabase();
-        setupQuickAccessListeners();
+        setupQuickActions();
+        refreshSessionAndDashboard(getIntent());
+    }
 
-        Log.d(TAG, "onCreate: StuHomeActivity created for user: " + currentUsername);
+    @Override
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        refreshSessionAndDashboard(intent);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        loadDashboardMetrics();
-        Log.d(TAG, "onResume: StuHomeActivity has user focus, metrics refreshed.");
-    }
-
-    private void extractIntentData() {
-        Intent intent = getIntent();
-        if (intent != null) {
-            currentUsername = intent.getStringExtra("EXTRA_USERNAME");
-            userRole = intent.getStringExtra("EXTRA_ROLE");
-            userToken = intent.getStringExtra("EXTRA_TOKEN");
-            loginTime = intent.getLongExtra("EXTRA_LOGIN_TIME", 0);
+        if (METAdbHelper != null) {
+            bindDashboardStats(selectedProjectId);
         }
-        if (currentUsername == null || currentUsername.isEmpty()) {
-            currentUsername = "CHUI Ka Chun";
-        }
-        if (userRole == null || userRole.isEmpty()) {
-            userRole = "student";
-        }
-    }
-
-    private Intent createSessionIntent(Class<?> targetActivityClass) {
-        Intent intent = new Intent(StuHomeActivity.this, targetActivityClass);
-        intent.putExtra("EXTRA_USERNAME", currentUsername);
-        intent.putExtra("EXTRA_ROLE", userRole);
-        intent.putExtra("EXTRA_TOKEN", userToken);
-        intent.putExtra("EXTRA_LOGIN_TIME", loginTime);
-        return intent;
     }
 
     private void initViews() {
-        welBackMsg = findViewById(R.id.wel_back_msg);
-        tvActiveProjects = findViewById(R.id.textView4);
-        tvNotifications = findViewById(R.id.textView7);
-        tvAssignedTasks = findViewById(R.id.textView10);
-        tvCompletedTasks = findViewById(R.id.textView13);
-        tvProgressPercentage = findViewById(R.id.textView17);
-        tvProgressText = findViewById(R.id.textView18);
-        progressBar = findViewById(R.id.progressBar2);
+        tvWellBack = findViewById(R.id.tvWellBack);
+        flNotificationBtn = findViewById(R.id.flNotificationBtn);
+        tvUnread = findViewById(R.id.tvUnread);
+        spProjects = findViewById(R.id.spProjects);
+        tvProgress = findViewById(R.id.tvProgress);
+        pbProgress = findViewById(R.id.pbProgress);
+        tvPeriod = findViewById(R.id.tvPeriod);
 
-        ibViewProjects = findViewById(R.id.ibViewProjects);
-        ibViewTasks = findViewById(R.id.ibViewTasks);
-        ibViewTeams = findViewById(R.id.ibViewTeams);
-        ibSD = findViewById(R.id.ibSD);
-        ibChat = findViewById(R.id.ibChat);
+        tvStatTodoCount = findViewById(R.id.tvStatTodoCount);
+        tvStatInProgressCount = findViewById(R.id.tvStatInProgressCount);
+        tvStatCompletedCount = findViewById(R.id.tvStatCompletedCount);
+        tvStatPendingReviewsCount = findViewById(R.id.tvStatPendingReviewsCount);
+        tvStatReviewedCount = findViewById(R.id.tvStatReviewedCount);
+        tvStatDraftFileCount = findViewById(R.id.tvStatDraftFileCount);
 
-        if (welBackMsg != null) {
-            welBackMsg.setText("Welcome back, " + currentUsername + "!");
+        btTask = findViewById(R.id.btTask);
+        btChat = findViewById(R.id.btChat);
+        btFiles = findViewById(R.id.btFiles);
+        btMilestones = findViewById(R.id.btMilestones);
+        btProjects = findViewById(R.id.btProjects);
+        btTeams = findViewById(R.id.btTeams);
+
+        if (flNotificationBtn != null) {
+            flNotificationBtn.setOnClickListener(v ->
+                    Toast.makeText(this, "No new notifications", Toast.LENGTH_SHORT).show()
+            );
         }
-    }
 
-    private void initDatabase() {
-        databaseAccessor = fyp03Factory.getDatabaseAdapter("OBJECT");
-        if (databaseAccessor != null) {
-            databaseAccessor.readData("teambox.sql");
-        }
-    }
-
-    private void loadDashboardMetrics() {
-        if (databaseAccessor == null) return;
-
-        String projectData = databaseAccessor.getData("ALL_PROJECTS");
-        int activeProjectCount = 0;
-        if (projectData != null && !projectData.contains("No matching records found")) {
-            String[] lines = projectData.split("\n");
-            for (String line : lines) {
-                if (!line.trim().isEmpty()) {
-                    activeProjectCount++;
-                }
-            }
-        }
-        if (activeProjectCount == 0) activeProjectCount = 11;
-
-        String taskData = databaseAccessor.getData("tasks");
-        int totalTasksCount = 0;
-        int completedTasksCount = 0;
-        if (taskData != null && !taskData.contains("No matching records found")) {
-            String[] lines = taskData.split("\n");
-            for (String line : lines) {
-                if (!line.trim().isEmpty()) {
-                    totalTasksCount++;
-                    if (line.contains("Completed")) {
-                        completedTasksCount++;
+        if (spProjects != null) {
+            spProjects.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    if (position >= 0 && position < projectList.size()) {
+                        bindProjectSummary(projectList.get(position));
                     }
                 }
+
+                @Override
+                public void onNothingSelected(AdapterView<?> parent) {
+                    // 保留預設顯示
+                }
+            });
+        }
+    }
+
+    private void setupQuickActions() {
+        if (btTask != null) {
+            btTask.setOnClickListener(v -> openTargetActivity(StuTasksActivity.class));
+        }
+        if (btChat != null) {
+            btChat.setOnClickListener(v -> openTargetActivity(GroupChactActivity.class));
+        }
+        if (btFiles != null) {
+            btFiles.setOnClickListener(v -> openTargetActivity(StuFilesActivity.class));
+        }
+        if (btMilestones != null) {
+            btMilestones.setOnClickListener(v -> openTargetActivity(StuMilestonesActivity.class));
+        }
+        if (btProjects != null) {
+            btProjects.setOnClickListener(v -> openTargetActivity(StuProjectsActivity.class));
+        }
+        if (btTeams != null) {
+            btTeams.setOnClickListener(v -> openTargetActivity(StuTeamsActivity.class));
+        }
+    }
+
+    private void openTargetActivity(Class<?> targetClass) {
+        Intent intent = new Intent(StuHomeActivity.this, targetClass);
+        intent.putExtra(LoginActivity.KEY_USER_ID, currentUserId);
+        intent.putExtra(LoginActivity.KEY_USER_USERNAME, currentUsername);
+        intent.putExtra(LoginActivity.KEY_USER_EMAIL, currentEmail);
+        intent.putExtra(LoginActivity.KEY_USER_ROLE, currentRole);
+        intent.putExtra(VerifyActivity.EXTRA_STUDENT_ID, currentStudentId);
+        intent.putExtra("project_id", selectedProjectId);
+        startActivity(intent);
+    }
+
+    private void refreshSessionAndDashboard(Intent intent) {
+        loadSessionData(intent);
+        resolveStudentIdByUserId(currentUserId);
+        bindWelcomeHeader();
+        loadStudentProjects();
+        bindDashboardStats(selectedProjectId);
+    }
+
+    private void loadSessionData(Intent intent) {
+        SharedPreferences prefs = getSharedPreferences(LoginActivity.PREF_NAME, MODE_PRIVATE);
+
+        currentUserId = intent.getIntExtra(
+                LoginActivity.KEY_USER_ID,
+                prefs.getInt(LoginActivity.KEY_USER_ID, -1)
+        );
+        currentStudentId = intent.getIntExtra(
+                VerifyActivity.EXTRA_STUDENT_ID,
+                prefs.getInt(VerifyActivity.EXTRA_STUDENT_ID, -1)
+        );
+
+        currentUsername = intent.getStringExtra(LoginActivity.KEY_USER_USERNAME);
+        if (TextUtils.isEmpty(currentUsername)) {
+            currentUsername = prefs.getString(LoginActivity.KEY_USER_USERNAME, "");
+        }
+
+        currentEmail = intent.getStringExtra(LoginActivity.KEY_USER_EMAIL);
+        if (TextUtils.isEmpty(currentEmail)) {
+            currentEmail = prefs.getString(LoginActivity.KEY_USER_EMAIL, "");
+        }
+
+        currentRole = intent.getStringExtra(LoginActivity.KEY_USER_ROLE);
+        if (TextUtils.isEmpty(currentRole)) {
+            currentRole = prefs.getString(LoginActivity.KEY_USER_ROLE, "");
+        }
+    }
+
+    private void resolveStudentIdByUserId(int userId) {
+        if (userId < 0) {
+            currentStudentId = -1;
+            return;
+        }
+        SQLiteDatabase METAdb = METAdbHelper.getReadableDatabase();
+        String sql = "SELECT id FROM students WHERE user_id = ? LIMIT 1";
+        try (Cursor cursor = METAdb.rawQuery(sql, new String[]{String.valueOf(userId)})) {
+            if (cursor.moveToFirst()) {
+                currentStudentId = cursor.getInt(cursor.getColumnIndexOrThrow("id"));
+            } else {
+                currentStudentId = -1;
             }
         }
-        if (totalTasksCount == 0) {
-            totalTasksCount = 5;
-            completedTasksCount = 3;
-        }
-
-        if (tvActiveProjects != null) tvActiveProjects.setText(String.valueOf(activeProjectCount));
-        if (tvNotifications != null) tvNotifications.setText("3");
-        if (tvAssignedTasks != null) tvAssignedTasks.setText(String.valueOf(totalTasksCount));
-        if (tvCompletedTasks != null) tvCompletedTasks.setText(String.valueOf(completedTasksCount));
-
-        int progressPercent = totalTasksCount > 0 ? (int) (((float) completedTasksCount / totalTasksCount) * 100) : 0;
-
-        if (progressBar != null) {
-            progressBar.setMax(100);
-            progressBar.setProgress(progressPercent);
-        }
-        if (tvProgressPercentage != null) tvProgressPercentage.setText(progressPercent + "%");
-        if (tvProgressText != null) tvProgressText.setText(completedTasksCount + " of " + totalTasksCount + " project tasks have been completed.");
     }
 
-    private void setupQuickAccessListeners() {
-        if (ibViewProjects != null) {
-            ibViewProjects.setOnClickListener(v -> {
-                Toast.makeText(StuHomeActivity.this, "Opening Projects...", Toast.LENGTH_SHORT).show();
-                startActivity(createSessionIntent(ProjectActivity.class));
-            });
+    private void bindWelcomeHeader() {
+        if (tvWellBack != null) {
+            String displayName = !TextUtils.isEmpty(currentUsername) ? currentUsername : "Student";
+            tvWellBack.setText("Welcome back, " + displayName);
         }
-
-        if (ibViewTasks != null) {
-            ibViewTasks.setOnClickListener(v -> {
-                Toast.makeText(StuHomeActivity.this, "Opening My Tasks...", Toast.LENGTH_SHORT).show();
-                startActivity(createSessionIntent(TaskActivity.class));
-            });
-        }
-
-        if (ibViewTeams != null) {
-            ibViewTeams.setOnClickListener(v -> {
-                Toast.makeText(StuHomeActivity.this, "Opening Teams / Groups...", Toast.LENGTH_SHORT).show();
-                startActivity(createSessionIntent(TeamActivity.class));
-            });
-        }
-
-        if (ibSD != null) {
-            ibSD.setOnClickListener(v -> {
-                Toast.makeText(StuHomeActivity.this, "Opening Files & Documents...", Toast.LENGTH_SHORT).show();
-                startActivity(createSessionIntent(FilesActivity.class));
-            });
-        }
-
-        if (ibChat != null) {
-            ibChat.setOnClickListener(v -> {
-                Toast.makeText(StuHomeActivity.this, "Opening Chat...", Toast.LENGTH_SHORT).show();
-                startActivity(createSessionIntent(ChatActivity.class));
-            });
+        if (tvUnread != null) {
+            tvUnread.setVisibility(View.VISIBLE);
         }
     }
 
-    @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        MenuInflater inflater = getMenuInflater();
-        inflater.inflate(R.menu.menu_stu_home_activity, menu);
-        return true;
-    }
+    private void loadStudentProjects() {
+        projectList.clear();
+        SQLiteDatabase db = METAdbHelper.getReadableDatabase();
 
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        int id = item.getItemId();
-
-        if (id == R.id.action_notify) {
-            startActivity(createSessionIntent(Notificationctivity.class));
-            return true;
-        } else if (id == R.id.action_calendar) {
-            startActivity(createSessionIntent(CalendarActivity.class));
-            return true;
-        } else if (id == R.id.action_profile) {
-            startActivity(createSessionIntent(StuProfileActivity.class));
-            return true;
-        } else if (id == R.id.action_logout) {
-            Toast.makeText(this, "Logging out...", Toast.LENGTH_SHORT).show();
-            Intent intent = new Intent(StuHomeActivity.this, MainActivity.class);
-            startActivity(intent);
-            finish();
-            return true;
-        } else if (id == R.id.action_projects) {
-            startActivity(createSessionIntent(ProjectActivity.class));
-            return true;
-        } else if (id == R.id.action_tasks) {
-            startActivity(createSessionIntent(TaskActivity.class));
-            return true;
-        } else if (id == R.id.action_files) {
-            startActivity(createSessionIntent(FilesActivity.class));
-            return true;
-        } else if (id == R.id.action_teams) {
-            startActivity(createSessionIntent(TeamActivity.class));
-            return true;
-        } else if (id == R.id.action_chat) {
-            startActivity(createSessionIntent(ChatActivity.class));
-            return true;
-        } else if (id == R.id.action_setting) {
-            Toast.makeText(this, "Settings clicked", Toast.LENGTH_SHORT).show();
-            return true;
+        String sql;
+        String[] args;
+        if (currentStudentId >= 0) {
+            sql = "SELECT DISTINCT p.id, p.name, COALESCE(p.progress, 0) AS progress, p.status " +
+                    "FROM group_members gm " +
+                    "INNER JOIN \"groups\" g ON g.id = gm.group_id " +
+                    "INNER JOIN projects p ON p.id = g.project_id " +
+                    "WHERE gm.student_id = ? " +
+                    "ORDER BY p.id ASC";
+            args = new String[]{String.valueOf(currentStudentId)};
+        } else {
+            sql = "SELECT id, name, COALESCE(progress, 0) AS progress, status FROM projects ORDER BY id ASC";
+            args = null;
         }
 
-        return super.onOptionsItemSelected(item);
+        try (Cursor cursor = db.rawQuery(sql, args)) {
+            while (cursor.moveToNext()) {
+                int id = cursor.getInt(cursor.getColumnIndexOrThrow("id"));
+                String name = cursor.getString(cursor.getColumnIndexOrThrow("name"));
+                int progress = cursor.getInt(cursor.getColumnIndexOrThrow("progress"));
+                String status = cursor.getString(cursor.getColumnIndexOrThrow("status"));
+                projectList.add(new ProjectSummary(id, name, progress, status));
+            }
+        }
+
+        if (spProjects != null) {
+            List<String> names = new ArrayList<>();
+            for (ProjectSummary item : projectList) {
+                names.add(item.name);
+            }
+            if (names.isEmpty()) {
+                names.add("No Projects");
+            }
+
+            ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                    this,
+                    android.R.layout.simple_spinner_item,
+                    names
+            );
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            spProjects.setAdapter(adapter);
+        }
+
+        if (!projectList.isEmpty()) {
+            selectedProjectId = projectList.get(0).id;
+            bindProjectSummary(projectList.get(0));
+        } else {
+            selectedProjectId = -1;
+            if (tvProgress != null) tvProgress.setText("0.00%");
+            if (pbProgress != null) pbProgress.setProgress(0);
+            if (tvPeriod != null) tvPeriod.setText("Period: N/A");
+        }
+    }
+
+    private void bindProjectSummary(ProjectSummary project) {
+        selectedProjectId = project.id;
+        if (tvProgress != null) {
+            tvProgress.setText(String.format(Locale.getDefault(), "%.2f%%", (double) project.progress));
+        }
+        if (pbProgress != null) {
+            pbProgress.setProgress(project.progress);
+        }
+        if (tvPeriod != null) {
+            tvPeriod.setText("Status: " + project.status);
+        }
+        bindDashboardStats(selectedProjectId);
+    }
+
+    private void bindDashboardStats(int projectId) {
+        int todoCount = 0;
+        int inProgressCount = 0;
+        int completedCount = 0;
+
+        if (projectId >= 0 && METAdbHelper != null) {
+            SQLiteDatabase db = METAdbHelper.getReadableDatabase();
+            String sql = "SELECT status, COUNT(*) AS cnt FROM tasks WHERE project_id = ? GROUP BY status";
+            try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(projectId)})) {
+                while (cursor.moveToNext()) {
+                    String status = cursor.getString(cursor.getColumnIndexOrThrow("status"));
+                    int cnt = cursor.getInt(cursor.getColumnIndexOrThrow("cnt"));
+                    if ("Pending".equalsIgnoreCase(status)) {
+                        todoCount += cnt;
+                    } else if ("In Progress".equalsIgnoreCase(status)) {
+                        inProgressCount += cnt;
+                    } else if ("Completed".equalsIgnoreCase(status)) {
+                        completedCount += cnt;
+                    }
+                }
+            } catch (Exception ignored) {
+                // 保留預設 0 計數
+            }
+        }
+
+        if (tvStatTodoCount != null) tvStatTodoCount.setText(String.valueOf(todoCount));
+        if (tvStatInProgressCount != null) tvStatInProgressCount.setText(String.valueOf(inProgressCount));
+        if (tvStatCompletedCount != null) tvStatCompletedCount.setText(String.valueOf(completedCount));
+        if (tvStatPendingReviewsCount != null) tvStatPendingReviewsCount.setText("0");
+        if (tvStatReviewedCount != null) tvStatReviewedCount.setText("0");
+        if (tvStatDraftFileCount != null) tvStatDraftFileCount.setText("0");
+    }
+
+    protected void logoutAndReturnLogin() {
+        getSharedPreferences(LoginActivity.PREF_NAME, MODE_PRIVATE).edit().clear().apply();
+        Toast.makeText(this, "Logged out", Toast.LENGTH_SHORT).show();
+        Intent intent = new Intent(StuHomeActivity.this, LoginActivity.class);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(intent);
+        finish();
+    }
+
+    private static class ProjectSummary {
+        final int id;
+        final String name;
+        final int progress;
+        final String status;
+
+        ProjectSummary(int id, String name, int progress, String status) {
+            this.id = id;
+            this.name = name;
+            this.progress = progress;
+            this.status = status;
+        }
     }
 }

@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/flNewChatGroup"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F4F6">
+
+    <!-- 1. 可捲動成員選擇 ListView（上下留空避開頂部輸入區與底部確認按鈕） -->
+    <ListView
+        android:id="@+id/lvSelectMembers"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:choiceMode="multipleChoice"
+        android:clipToPadding="false"
+        android:divider="#E5E7EB"
+        android:dividerHeight="1dp"
+        android:paddingTop="216dp"
+        android:paddingBottom="84dp"
+        android:scrollbars="vertical" />
+
+    <!-- 無搜尋結果提示 -->
+
+    <!-- 2. 頂部區域：Header Bar + 群組名稱與搜尋輸入框（固定於頂部） -->
+    <FrameLayout
+        android:id="@+id/flSelectNewGroup"
+        android:layout_width="match_parent"
+        android:layout_height="216dp"
+        android:layout_gravity="top"
+        android:background="#FFFFFF"
+        android:elevation="4dp">
+
+        <!-- 頂部深藍標題列 -->
+        <FrameLayout
+            android:id="@+id/flNewChatGroupHeader"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_gravity="top"
+            android:background="#004C99"
+            android:paddingHorizontal="12dp">
+
+            <ImageButton
+                android:id="@+id/btBack3"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="start|center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="返回"
+                android:src="@android:drawable/ic_menu_revert"
+                app:tint="#FFFFFF" />
+
+            <TextView
+                android:id="@+id/tvNewChatGroupTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="48dp"
+                android:text="New Chat Group"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <!-- Group Name 輸入框 -->
+        <EditText
+            android:id="@+id/etNewGroupName"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_gravity="top"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="76dp"
+            android:background="#F3F4F6"
+            android:hint="Enter Group Name（e.g.：Team 01 - FYP）"
+            android:inputType="textCapWords"
+            android:maxLines="1"
+            android:paddingHorizontal="14dp"
+            android:textColor="#111827"
+            android:textColorHint="#9CA3AF"
+            android:textSize="14sp" />
+
+        <!-- 搜尋成員輸入框 -->
+        <EditText
+            android:id="@+id/etSearchMember"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_gravity="top"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="132dp"
+            android:background="#F3F4F6"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="8dp"
+            android:hint="Search by user name / uid"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingHorizontal="12dp"
+            android:textColor="#111827"
+            android:textColorHint="#9CA3AF"
+            android:textSize="14sp" />
+
+        <!-- 成員區塊小標題 + 已選人數 -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_gravity="bottom"
+            android:background="#F9FAFB"
+            android:paddingHorizontal="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start|center_vertical"
+                android:text="Chooes group members"
+                android:textColor="#4B5563"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvSelectedCount"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:text="# user(s) selected"
+                android:textColor="#004C99"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <!-- 3. 底部固定建立按鈕列 -->
+    <FrameLayout
+        android:id="@+id/bottomCreateBar"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_gravity="bottom"
+        android:background="#FFFFFF"
+        android:elevation="6dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
+
+        <Button
+            android:id="@+id/btNewChatGroup"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:backgroundTint="#004C99"
+            android:text="Create Group"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+</FrameLayout>
