@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/flNewChatRoom"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F7FA">
+
+    <!-- 底層：水彩背景圖 -->
+    <ImageView
+        android:id="@+id/ivNewChatRoomBg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/coloredu" />
+
+    <!-- 中間可捲動建立聊天室表單區（預留頂部標題列與底部操作列空間） -->
+    <ScrollView
+        android:id="@+id/svNewChatRoom"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:paddingTop="72dp"
+        android:paddingBottom="90dp"
+        android:scrollbars="vertical">
+
+        <LinearLayout
+            android:id="@+id/newChatRoomContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
+
+            <!-- 聊天室基本資料卡片（所屬專案、聊天室名稱、說明） -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cvNewRoomBasic"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:id="@+id/tvNewRoomSectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Chat Room Setup"
+                        android:textColor="#004C99"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvSelectProjectLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:layout_marginBottom="4dp"
+                        android:text="Project / Group"
+                        android:textColor="#4A5C6A"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:background="@drawable/bg_header_spinner">
+
+                        <Spinner
+                            android:id="@+id/spNewRoomProject"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@android:color/transparent"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="32dp"
+                            android:popupBackground="#FFFFFF"
+                            android:spinnerMode="dropdown" />
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:layout_marginEnd="10dp"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@android:drawable/ic_menu_more"
+                            app:tint="#004C99" />
+                    </FrameLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilChatRoomName"
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:hint="Chat Room Name"
+                        app:boxStrokeColor="#004C99"
+                        app:hintTextColor="#004C99">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etChatRoomName"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:inputType="textCapWords"
+                            android:maxLines="1"
+                            android:textColor="#1A2634"
+                            android:textSize="15sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/tilChatRoomTopic"
+                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="Topic or Description (Optional)"
+                        app:boxStrokeColor="#004C99"
+                        app:hintTextColor="#004C99">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etChatRoomTopic"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="top|start"
+                            android:inputType="textMultiLine|textCapSentences"
+                            android:lineSpacingExtra="3dp"
+                            android:minLines="2"
+                            android:textColor="#2C3E50"
+                            android:textSize="14sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- 邀請組員／參與者卡片 -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cvNewRoomMembers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="#FFFFFF"
+                app:cardCornerRadius="14dp"
+                app:cardElevation="2dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvInviteMembersTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Select Members"
+                            android:textColor="#1A2634"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvSelectedMemberCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="#E3F2FD"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="3dp"
+                            android:text="0 Selected"
+                            android:textColor="#004C99"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvInviteMembersHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Choose teammates to include in this discussion room"
+                        android:textColor="#5C6F82"
+                        android:textSize="12sp" />
+
+                    <!-- Multi-Selectable Scroll ListView -->
+                    <ListView
+                        android:id="@+id/lvSelectMembers"
+                        android:layout_width="match_parent"
+                        android:layout_height="200dp"
+                        android:layout_marginTop="10dp"
+                        android:choiceMode="multipleChoice"
+                        android:divider="#E6ECF2"
+                        android:dividerHeight="1dp"
+                        android:nestedScrollingEnabled="true"
+                        android:scrollbars="vertical"
+                        tools:listitem="@layout/item_selectable_member"/>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- 固定頂部標題列（FrameLayout layout_gravity="top"） -->
+    <FrameLayout
+        android:id="@+id/topNewChatHeaderBar"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_gravity="top"
+        android:background="#004C99"
+        android:elevation="6dp"
+        android:paddingHorizontal="12dp">
+
+        <ImageButton
+            android:id="@+id/btBackNewChat"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Back"
+            android:src="@android:drawable/ic_menu_revert"
+            app:tint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/tvNewChatTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="New Chat Room"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btConfirmNewChatTop"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Create Chat Room"
+            android:src="@android:drawable/ic_menu_add"
+            app:tint="#66E0FF" />
+    </FrameLayout>
+
+    <!-- 固定底部操作列（FrameLayout layout_gravity="bottom"） -->
+    <LinearLayout
+        android:id="@+id/bottomNewChatBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#FFFFFF"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="10dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCancelNewChat"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:text="Cancel"
+            android:textColor="#004C99"
+            app:cornerRadius="10dp"
+            app:strokeColor="#004C99" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCreateChatRoom"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:backgroundTint="#004C99"
+            android:text="Create Room"
+            android:textColor="#FFFFFF"
+            app:cornerRadius="10dp" />
+    </LinearLayout>
+
+    <!-- 建立中全螢幕遮罩層（FrameLayout 疊加層） -->
+    <FrameLayout
+        android:id="@+id/flNewChatOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80F5F7FA"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/pbCreatingChatRoom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:indeterminateTint="#004C99" />
+    </FrameLayout>
+
+</FrameLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tvOptionTitle" type="id" />
+    <item name="tvOptionSubTitle" type="id" />
+    <item name="tvMemberSubTitle" type="id" />
+</resources>

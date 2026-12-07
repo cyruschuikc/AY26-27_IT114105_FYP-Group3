@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/flStuProjects"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5F7FA">
+
+    <!-- 第 1 層：原生可滾動 ListView（直接佔滿全螢幕，靠 paddingTop 避開頂部 Header） -->
+    <ListView
+        android:id="@+id/lvStuProjects"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="12dp"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="138dp"
+        android:paddingBottom="88dp"
+        android:scrollbars="vertical"
+        tools:listitem="@layout/item_student_project" />
+
+    <!-- 空狀態提示層（當 ListView 沒有資料時透過 listView.setEmptyView(...) 自動顯示） -->
+
+    <!-- 第 2 層：固定頂部標題、搜尋框與狀態篩選列 -->
+    <FrameLayout
+        android:id="@+id/top_header_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#FFFFFF"
+        android:elevation="4dp"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- 頁面標題列 -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/tvUItitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start|center_vertical"
+                    android:text="My Projects"
+                    android:textColor="#004C99"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCountBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="end|center_vertical"
+                    android:background="#E6F0FA"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="4dp"
+                    android:text="# Active"
+                    android:textColor="#004C99"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <!-- 搜尋輸入框 -->
+            <EditText
+                android:id="@+id/etSearchProject"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="10dp"
+                android:background="#F3F4F6"
+                android:hint="Search by project title / catagory（e.g. TeamBox）"
+                android:imeOptions="actionSearch"
+                android:inputType="text"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="#111827"
+                android:textColorHint="#9CA3AF"
+                android:textSize="14sp" />
+
+            <!-- 狀態快速切換列 -->
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layout_status_filters"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btfAll"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="8dp"
+                        android:backgroundTint="#004C99"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="All"
+                        android:textAllCaps="false"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btfExecuting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="8dp"
+                        android:backgroundTint="#E5E7EB"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Executing"
+                        android:textAllCaps="false"
+                        android:textColor="#374151"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btfRecruiting"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="8dp"
+                        android:backgroundTint="#E5E7EB"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Recruiting"
+                        android:textAllCaps="false"
+                        android:textColor="#374151"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btfCompleted"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:backgroundTint="#E5E7EB"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Completed"
+                        android:textAllCaps="false"
+                        android:textColor="#374151"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 第 3 層：右下角懸浮新增/建立專案按鈕 -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_new_project"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="20dp"
+        android:contentDescription="New Project"
+        app:backgroundTint="#004C99"
+        app:srcCompat="@android:drawable/ic_input_add"
+        app:tint="#FFFFFF" />
+
+</FrameLayout>
