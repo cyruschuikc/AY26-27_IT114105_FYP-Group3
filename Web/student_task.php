@@ -2120,6 +2120,26 @@ if (!function_exists('timeAgo')) {
         .milestone-file-list li{display:flex!important;align-items:center;gap:10px}.milestone-file-link{flex:1;min-width:0;color:#175196;font-weight:600;text-decoration:none;overflow-wrap:anywhere}.milestone-file-link:hover{text-decoration:underline}.milestone-file-meta{color:#777;font-size:12px;white-space:nowrap}.milestone-delete-form{margin-left:auto}.milestone-delete-btn{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;padding:0 0 3px;background:#fff;color:#c62828;border:1.5px solid #c62828;border-radius:6px;font-size:20px;font-weight:bold;line-height:1;cursor:pointer}.milestone-delete-btn:hover{color:#fff;background:#c62828}.milestone-instant-upload input[type=file]{display:none}
         .milestone-status-actions{display:flex;align-items:center;gap:8px}.milestone-zip-btn{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;color:#245889;background:#fff;border:1.5px solid #245889;border-radius:8px;text-decoration:none;font-size:19px;font-weight:bold;line-height:1}.milestone-zip-btn:hover{color:#fff;background:#245889}.milestone-zip-btn svg{width:18px;height:18px;fill:currentColor}
         .milestone-task-btn{height:36px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;background:#fff;color:#245889;border:2px solid #245889;border-radius:8px;font-size:13px;font-weight:bold;cursor:pointer}.milestone-task-btn:hover{color:#fff;background:#245889}.milestone-task-modal{position:fixed;inset:0;z-index:1400;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.58)}.milestone-task-modal.open{display:flex}.milestone-task-dialog{width:min(620px,100%);max-height:82vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.3)}.milestone-task-dialog-head{padding:18px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e4e6e9}.milestone-task-dialog-head h3{margin:0}.milestone-task-close{width:34px;height:34px;border:0;border-radius:7px;background:#eee;font-size:22px;cursor:pointer}.milestone-task-list{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:9px}.milestone-task-choice{display:flex;align-items:flex-start;gap:11px;padding:12px;border:1px solid #dde1e5;border-radius:9px;cursor:pointer}.milestone-task-choice:hover{background:#f7faff}.milestone-task-choice input{margin-top:3px}.milestone-task-choice strong{display:block;margin-bottom:4px}.milestone-task-choice small{color:#777}.milestone-task-file-count{margin-left:auto;white-space:nowrap;color:#245889;font-size:12px;font-weight:bold}.milestone-task-dialog-actions{padding:14px 20px;display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #e4e6e9}
+
+        /* Calendar, Notifications, Logout: right-aligned header icons */
+        .calendar-link { right: 104px; }
+        .bell-wrap { right: 52px; }
+        .logout-icon-link {
+            position: absolute; right: 0; top: 50%;
+            transform: translateY(-50%);
+            width: 48px; height: 48px; padding: 4px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 50%; text-decoration: none;
+        }
+        .logout-icon-link img { width: 40px; height: 40px; max-width: none; object-fit: contain; display: block; }
+        .logout-icon-link:hover { background: rgba(255,255,255,.15); }
+        .logout-icon-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        @media(max-width:700px) {
+            .calendar-link { right: 88px; }
+            .bell-wrap { right: 44px; }
+            .logout-icon-link { width: 40px; height: 40px; }
+            .logout-icon-link img { width: 34px; height: 34px; }
+        }
     </style>
 </head>
 
@@ -2167,20 +2187,25 @@ if (!function_exists('timeAgo')) {
                 </div>
             <?php endif; ?>
         </div>
+        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+            <img src="logout.png" alt="Log Out">
+        </a>
     </div>
 
     <div class="function-menu">
         <a href="student_index.php" class="nav-link">Dashboard</a>
+        <a href="student_courses.php" class="nav-link">Courses</a>
         <a href="student_create_group.php" class="nav-link">Create Group</a>
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link active">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
         <a href="student_tools.php" class="nav-link">Tools</a>
+        <a href="student_wiki.php" class="nav-link">Notes</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_notifications.php" class="nav-link">Notifications</a>
+        <a href="student_assessments.php" class="nav-link">Assessments</a>
         <a href="student_profile.php" class="nav-link">Profile</a>
-        <a href="logout.php" class="nav-link logout-link">Log Out</a>
+
     </div>
 </nav>
 
@@ -2723,8 +2748,8 @@ if (!function_exists('timeAgo')) {
                             </select>
                         </div>
                     </div>
-                    <div class="form-row" id="assignedMemberRow">
-                        <div class="form-group">
+                    <div class="form-row">
+                        <div class="form-group" id="assignedMemberRow">
                             <label for="assignedTo">Assign To</label>
                             <select id="assignedTo" name="assignedTo" required>
                                 <option value="">-- Select Member --</option>
@@ -2736,7 +2761,9 @@ if (!function_exists('timeAgo')) {
                         <div class="form-group">
                             <label for="taskPriority">Priority</label>
                             <select id="taskPriority" name="taskPriority" required>
-                                <option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option>
+                                <option value="High">High</option>
+                                <option value="Medium" selected>Medium</option>
+                                <option value="Low">Low</option>
                             </select>
                         </div>
                     </div>
@@ -2763,7 +2790,7 @@ if (!function_exists('timeAgo')) {
         var member = document.getElementById('assignedTo');
         if (!mode || !row || !member) return;
         var isFree = mode.value === 'free';
-        row.style.display = isFree ? 'none' : 'grid';
+        row.style.display = isFree ? 'none' : 'block';
         member.required = !isFree;
         if (isFree) member.value = '';
     }

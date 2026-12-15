@@ -912,6 +912,67 @@ if (!function_exists('timeAgo')) {
             .topic-modal-header { padding: 12px 16px; }
             .topic-modal-header h3 { font-size: 16px; }
         }
+        /* Team task Gantt chart */
+        .gantt-section { padding: 28px; margin-bottom: 25px; background: #fff; border-radius: 15px; border-left: 6px solid #245889; box-shadow: 0 3px 12px rgba(0,0,0,.1); }
+        .gantt-section h2 { font-size: 23px; padding-bottom: 15px; margin-bottom: 12px; border-bottom: 2px solid #eee; }
+        .gantt-note { color: #666; font-size: 13px; line-height: 1.6; margin-bottom: 18px; }
+        .gantt-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; font-size: 12px; color: #555; }
+        .gantt-key { display: inline-flex; align-items: center; gap: 6px; }
+        .gantt-swatch { width: 13px; height: 13px; border-radius: 3px; display: inline-block; }
+        .gantt-scroll { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 10px; }
+        .gantt-board { min-width: 740px; }
+        .gantt-row { display: grid; grid-template-columns: 230px minmax(0,1fr); border-bottom: 1px solid #eee; min-height: 58px; }
+        .gantt-row:last-child { border-bottom: 0; }
+        .gantt-label { padding: 11px 14px; border-right: 1px solid #e5e7eb; min-width: 0; }
+        .gantt-label strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
+        .gantt-label small { display: block; margin-top: 5px; font-size: 11px; color: #777; }
+        .gantt-track { position: relative; background: repeating-linear-gradient(to right, #fff 0, #fff calc(12.5% - 1px), #edf0f4 calc(12.5% - 1px), #edf0f4 12.5%); }
+        .gantt-header .gantt-label, .gantt-header .gantt-track { background-color: #f7f9fc; font-weight: bold; }
+        .gantt-header { min-height: 43px; }
+        .gantt-tick { position: absolute; top: 13px; transform: translateX(-50%); font-size: 10px; color: #555; white-space: nowrap; }
+        .gantt-tick:first-child { transform: none; }
+        .gantt-tick:last-child { transform: translateX(-100%); }
+        .gantt-bar { position: absolute; top: 19px; height: 20px; border-radius: 5px; min-width: 5px; opacity: .9; }
+        .gantt-bar.completed { background: #259653; }
+        .gantt-bar.in-progress { background: #e5a500; }
+        .gantt-bar.pending { background: #6287b7; }
+        .gantt-due { position: absolute; top: 14px; height: 30px; width: 2px; background: #25364d; }
+        .gantt-unscheduled { padding: 19px 12px; color: #777; font-size: 12px; }
+        .gantt-today { position: absolute; top: 0; bottom: 0; border-left: 2px dashed #d93025; z-index: 2; pointer-events: none; }
+        @media(max-width:700px) { .gantt-section { padding: 18px; } }
+
+        /* Header actions: Calendar, Notifications, Log Out */
+        .calendar-link { right: 104px; }
+        .bell-wrap { right: 52px; }
+        .logout-icon-link {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            padding: 4px;
+            border-radius: 50%;
+            text-decoration: none;
+        }
+        .logout-icon-link img {
+            display: block;
+            width: 40px;
+            height: 40px;
+            max-width: none;
+            object-fit: contain;
+        }
+        .logout-icon-link:hover { background: rgba(255,255,255,.15); }
+        .logout-icon-link:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+        @media (max-width: 700px) {
+            .calendar-link { right: 88px; }
+            .bell-wrap { right: 44px; }
+            .logout-icon-link { width: 40px; height: 40px; }
+            .logout-icon-link img { width: 34px; height: 34px; }
+        }
     </style>
 </head>
 
@@ -959,20 +1020,25 @@ if (!function_exists('timeAgo')) {
                 </div>
             <?php endif; ?>
         </div>
+        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+            <img src="logout.png" alt="Log Out">
+        </a>
     </div>
 
     <div class="function-menu">
         <a href="student_index.php" class="nav-link">Dashboard</a>
+        <a href="student_courses.php" class="nav-link">Courses</a>
         <a href="student_create_group.php" class="nav-link">Create Group</a>
         <a href="my_team.php" class="nav-link active">My Team</a>
         <a href="student_task.php" class="nav-link">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
         <a href="student_tools.php" class="nav-link">Tools</a>
+        <a href="student_wiki.php" class="nav-link">Notes</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_notifications.php" class="nav-link">Notifications</a>
+        <a href="student_assessments.php" class="nav-link">Assessments</a>
         <a href="student_profile.php" class="nav-link">Profile</a>
-        <a href="logout.php" class="nav-link logout-link">Log Out</a>
+
     </div>
 </nav>
 
@@ -1288,6 +1354,80 @@ if (!function_exists('timeAgo')) {
 
         </section>
 
+    <?php
+    // The tasks query provides due_date but no start_date. Use the project start
+    // as a clearly labelled planning baseline, not as an actual task start.
+    $ganttStart = !empty($myGroup['period_start']) ? strtotime(substr($myGroup['period_start'], 0, 10)) : false;
+    $ganttEnd = !empty($myGroup['period_end']) ? strtotime(substr($myGroup['period_end'], 0, 10)) : false;
+    $ganttDues = array();
+    foreach ($tasks as $gt) {
+        if (!empty($gt['due_date'])) {
+            $gd = strtotime(substr($gt['due_date'], 0, 10));
+            if ($gd !== false) $ganttDues[] = $gd;
+        }
+    }
+    if ($ganttStart === false && count($ganttDues)) $ganttStart = min($ganttDues);
+    if ($ganttEnd === false && count($ganttDues)) $ganttEnd = max($ganttDues);
+    if ($ganttStart !== false && count($ganttDues)) $ganttStart = min($ganttStart, min($ganttDues));
+    if ($ganttEnd !== false && count($ganttDues)) $ganttEnd = max($ganttEnd, max($ganttDues));
+    if ($ganttStart !== false && $ganttEnd === false) $ganttEnd = $ganttStart;
+    if ($ganttEnd !== false && $ganttStart === false) $ganttStart = $ganttEnd;
+    $ganttSpan = ($ganttStart !== false && $ganttEnd !== false) ? max(86400, $ganttEnd - $ganttStart) : 86400;
+    $ganttToday = strtotime(date('Y-m-d'));
+    ?>
+        <section class="gantt-section" aria-labelledby="ganttTitle">
+            <h2 id="ganttTitle">Team Gantt Chart</h2>
+            <p class="gantt-note">Task schedule by deadline. Bars run from the project start date to each task's deadline as a planning reference, not the actual task start date. The dark marker shows the deadline.</p>
+            <div class="gantt-legend">
+                <span class="gantt-key"><i class="gantt-swatch" style="background:#259653"></i>Completed</span>
+                <span class="gantt-key"><i class="gantt-swatch" style="background:#e5a500"></i>In Progress</span>
+                <span class="gantt-key"><i class="gantt-swatch" style="background:#6287b7"></i>Pending</span>
+                <span class="gantt-key"><i class="gantt-swatch" style="background:#d93025"></i>Today (dashed line)</span>
+            </div>
+            <?php if (count($tasks) === 0): ?>
+                <p class="muted">No tasks assigned yet.</p>
+            <?php elseif ($ganttStart === false): ?>
+                <p class="muted">Add a project date or task deadline to display the timeline.</p>
+            <?php else: ?>
+                <div class="gantt-scroll" role="region" aria-label="Task timeline" tabindex="0">
+                    <div class="gantt-board">
+                        <div class="gantt-row gantt-header">
+                            <div class="gantt-label">Task / Assignee</div>
+                            <div class="gantt-track">
+                                <?php for ($i = 0; $i <= 8; $i++):
+                                    $tick = $ganttStart + (int) round($ganttSpan * $i / 8);
+                                    ?>
+                                    <span class="gantt-tick" style="left: <?= $i * 12.5 ?>% "><?= htmlspecialchars(date('d M Y', $tick)) ?></span>
+                                <?php endfor; ?>
+                            </div>
+                        </div>
+                        <?php foreach ($tasks as $gt):
+                            $due = !empty($gt['due_date']) ? strtotime(substr($gt['due_date'], 0, 10)) : false;
+                            $statusClass = $gt['status'] === 'Completed' ? 'completed' : ($gt['status'] === 'In Progress' ? 'in-progress' : 'pending');
+                            $duePct = $due !== false ? max(0, min(100, ($due - $ganttStart) / $ganttSpan * 100)) : 0;
+                            ?>
+                            <div class="gantt-row">
+                                <div class="gantt-label">
+                                    <strong><?= htmlspecialchars($gt['title']) ?></strong>
+                                    <small><?= htmlspecialchars($gt['owner_name'] ?: 'Unassigned') ?> · <?= htmlspecialchars($gt['status']) ?></small>
+                                </div>
+                                <div class="gantt-track">
+                                    <?php if ($ganttToday >= $ganttStart && $ganttToday <= $ganttStart + $ganttSpan): ?>
+                                        <span class="gantt-today" style="left: <?= ($ganttToday - $ganttStart) / $ganttSpan * 100 ?>%"></span>
+                                    <?php endif; ?>
+                                    <?php if ($due !== false): ?>
+                                        <span class="gantt-bar <?= $statusClass ?>" style="left:0;width:<?= $duePct ?>%" title="<?= htmlspecialchars($gt['title'] . ' | Deadline: ' . date('d M Y', $due) . ' | ' . $gt['status'], ENT_QUOTES) ?>"></span>
+                                        <span class="gantt-due" style="left:<?= $duePct ?>%" title="Deadline: <?= date('d M Y', $due) ?>"></span>
+                                    <?php else: ?>
+                                        <span class="gantt-unscheduled">No deadline set</span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+        </section>
         <section class="information-grid">
 
             <div class="content-box">

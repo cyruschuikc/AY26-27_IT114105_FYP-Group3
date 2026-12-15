@@ -560,115 +560,202 @@ $flashMsg  = '';
 $flashType = '';
 
 if (isset($_POST['sendMessage']) && $myGroup) {
-
-    $messageText  = trim(isset($_POST['message']) ? $_POST['message'] : '');
-    $attachmentID = null;
-
+    $messageText = trim(isset($_POST['message']) ? $_POST['message'] : '');
     $recipientID = null;
+    $uploadedFileIDs = array();
+    $savedPhysicalFiles = array();
+
     if (isset($_POST['recipient_id']) && (int)$_POST['recipient_id'] > 0) {
-        $recipientID = (int) $_POST['recipient_id'];
+        $recipientID = (int)$_POST['recipient_id'];
     }
 
-    if (isset($_FILES['chatFile'])
-            && $_FILES['chatFile']['error'] === UPLOAD_ERR_OK
-            && $_FILES['chatFile']['size'] > 0) {
+    $fileNames = isset($_FILES['chatFiles']['name']) ? $_FILES['chatFiles']['name'] : array();
+    $fileErrors = isset($_FILES['chatFiles']['error']) ? $_FILES['chatFiles']['error'] : array();
+    $fileSizes = isset($_FILES['chatFiles']['size']) ? $_FILES['chatFiles']['size'] : array();
+    $fileTmpNames = isset($_FILES['chatFiles']['tmp_name']) ? $_FILES['chatFiles']['tmp_name'] : array();
 
-        $file     = $_FILES['chatFile'];
-        $origName = $file['name'];
-        $fileSize = $file['size'];
-        $tmpPath  = $file['tmp_name'];
+    $selectedFileCount = 0;
+    if (is_array($fileNames)) {
+        foreach ($fileNames as $index => $unusedName) {
+            if (isset($fileErrors[$index]) && $fileErrors[$index] !== UPLOAD_ERR_NO_FILE) {
+                $selectedFileCount++;
+            }
+        }
+    }
 
-        $allowedExt = array(
-                'pdf', 'doc', 'docx', 'ppt', 'pptx',
-                'xls', 'xlsx', 'png', 'jpg', 'jpeg',
-                'txt', 'zip', 'fig', 'sql', 'ipynb'
-        );
-        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    if ($selectedFileCount > 10) {
+        $flashMsg = 'You can attach a maximum of 10 files to one message.';
+        $flashType = 'error';
+    }
 
-        if (!in_array($ext, $allowedExt, true)) {
-            $flashMsg  = 'File type not allowed.';
-            $flashType = 'error';
-        } else {
-            if (!function_exists('formatBytes')) {
-                function formatBytes($bytes) {
-                    if ($bytes < 1024)               return $bytes . ' B';
-                    if ($bytes < 1024 * 1024)        return round($bytes / 1024, 1) . ' KB';
-                    if ($bytes < 1024 * 1024 * 1024) return round($bytes / 1024 / 1024, 1) . ' MB';
-                    return round($bytes / 1024 / 1024 / 1024, 2) . ' GB';
+    $allowedExt = array(
+            'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx',
+            'png', 'jpg', 'jpeg', 'gif', 'webp', 'txt', 'zip',
+            'fig', 'sql', 'ipynb'
+    );
+    $maxFileSize = 20 * 1024 * 1024;
+
+    if ($flashType !== 'error' && $selectedFileCount > 0) {
+        mysqli_begin_transaction($conn);
+        $uploadOK = true;
+        $uploadDir = __DIR__ . '/uploads/chat_files/';
+
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0777, true)) {
+            $uploadOK = false;
+            $flashMsg = 'Unable to create the upload folder.';
+        }
+
+        if ($uploadOK) {
+            foreach ($fileNames as $index => $originalRawName) {
+                $error = isset($fileErrors[$index]) ? (int)$fileErrors[$index] : UPLOAD_ERR_NO_FILE;
+                if ($error === UPLOAD_ERR_NO_FILE) {
+                    continue;
                 }
-            }
-            $sizeText = formatBytes($fileSize);
-            $fileType = strtoupper($ext);
+                if ($error !== UPLOAD_ERR_OK) {
+                    $uploadOK = false;
+                    $flashMsg = 'One of the selected files could not be uploaded.';
+                    break;
+                }
 
-            $storedName = 'chat' . $activeGroupID . '_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+                $originalName = basename($originalRawName);
+                $sizeBytes = (int)$fileSizes[$index];
+                $tmpPath = $fileTmpNames[$index];
+                $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
 
-            $uploadDir = __DIR__ . '/uploads/chat_files/';
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
+                if (!in_array($extension, $allowedExt, true)) {
+                    $uploadOK = false;
+                    $flashMsg = 'File type not allowed: ' . $originalName;
+                    break;
+                }
+                if ($sizeBytes <= 0 || $sizeBytes > $maxFileSize) {
+                    $uploadOK = false;
+                    $flashMsg = 'Each file must be 20 MB or smaller: ' . $originalName;
+                    break;
+                }
 
-            $targetPath = $uploadDir . $storedName;
+                if ($sizeBytes < 1024) {
+                    $sizeText = $sizeBytes . ' B';
+                } elseif ($sizeBytes < 1024 * 1024) {
+                    $sizeText = round($sizeBytes / 1024, 1) . ' KB';
+                } else {
+                    $sizeText = round($sizeBytes / 1024 / 1024, 1) . ' MB';
+                }
 
-            if (!move_uploaded_file($tmpPath, $targetPath)) {
-                $flashMsg  = 'Failed to save uploaded file.';
-                $flashType = 'error';
-            } else {
+                $fileType = strtoupper($extension);
+                $storedName = 'chat_' . $activeGroupID . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;
+                $targetPath = $uploadDir . $storedName;
+
+                if (!move_uploaded_file($tmpPath, $targetPath)) {
+                    $uploadOK = false;
+                    $flashMsg = 'Failed to save: ' . $originalName;
+                    break;
+                }
+                $savedPhysicalFiles[] = $targetPath;
+
                 $stmt = mysqli_prepare($conn, "
                     INSERT INTO `files`
                         (project_id, group_id, task_id, uploader_id,
                          file_name, stored_name, file_size, file_type, status)
                     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'Unviewed')
                 ");
-                $projectId = (int) $myGroup['project_id'];
-
+                $projectID = (int)$myGroup['project_id'];
                 mysqli_stmt_bind_param(
-                        $stmt, "iiissss",
-                        $projectId, $activeGroupID, $studentID,
-                        $origName, $storedName, $sizeText, $fileType
+                        $stmt,
+                        'iiissss',
+                        $projectID,
+                        $activeGroupID,
+                        $studentID,
+                        $originalName,
+                        $storedName,
+                        $sizeText,
+                        $fileType
                 );
-
-                if (mysqli_stmt_execute($stmt)) {
-                    $attachmentID = (int) mysqli_insert_id($conn);
-                } else {
-                    $flashMsg  = 'Failed to save file: ' . mysqli_error($conn);
-                    $flashType = 'error';
-                    @unlink($targetPath);
+                if (!mysqli_stmt_execute($stmt)) {
+                    $uploadOK = false;
+                    $flashMsg = 'Failed to save file information.';
+                    mysqli_stmt_close($stmt);
+                    break;
                 }
+                $uploadedFileIDs[] = (int)mysqli_insert_id($conn);
                 mysqli_stmt_close($stmt);
             }
         }
+
+        if (!$uploadOK) {
+            mysqli_rollback($conn);
+            foreach ($savedPhysicalFiles as $savedPath) {
+                if (is_file($savedPath)) {
+                    @unlink($savedPath);
+                }
+            }
+            $uploadedFileIDs = array();
+            $flashType = 'error';
+        }
+    } else {
+        $uploadOK = $flashType !== 'error';
     }
 
-    if ($flashType !== 'error' && ($messageText !== '' || $attachmentID !== null)) {
+    if ($flashType !== 'error' && ($messageText !== '' || count($uploadedFileIDs) > 0)) {
+        if ($selectedFileCount === 0) {
+            mysqli_begin_transaction($conn);
+        }
 
+        $legacyAttachmentID = count($uploadedFileIDs) > 0 ? $uploadedFileIDs[0] : null;
         $stmt = mysqli_prepare($conn, "
-            INSERT INTO `messages` (group_id, sender_id, recipient_id, content, attachment_id)
+            INSERT INTO `messages`
+                (group_id, sender_id, recipient_id, content, attachment_id)
             VALUES (?, ?, ?, ?, ?)
         ");
         mysqli_stmt_bind_param(
-                $stmt, "iiisi",
-                $activeGroupID, $studentID, $recipientID,
+                $stmt,
+                'iiisi',
+                $activeGroupID,
+                $studentID,
+                $recipientID,
                 $messageText,
-                $attachmentID
+                $legacyAttachmentID
         );
-
-        if (mysqli_stmt_execute($stmt)) {
-            $flashMsg  = 'Message sent.';
-            $flashType = 'success';
-        } else {
-            $flashMsg  = 'Failed to send message: ' . mysqli_error($conn);
-            $flashType = 'error';
-        }
+        $messageSaved = mysqli_stmt_execute($stmt);
+        $newMessageID = $messageSaved ? (int)mysqli_insert_id($conn) : 0;
         mysqli_stmt_close($stmt);
 
-        if ($recipientID !== null) {
-            header('Location: student_chat.php?group_id=' . $activeGroupID . '&dm=' . $recipientID);
-        } else {
-            header('Location: student_chat.php?group_id=' . $activeGroupID);
+        if ($messageSaved) {
+            foreach ($uploadedFileIDs as $fileID) {
+                $stmt = mysqli_prepare($conn, "
+                    INSERT INTO `chat_message_files` (message_id, file_id)
+                    VALUES (?, ?)
+                ");
+                mysqli_stmt_bind_param($stmt, 'ii', $newMessageID, $fileID);
+                if (!mysqli_stmt_execute($stmt)) {
+                    $messageSaved = false;
+                }
+                mysqli_stmt_close($stmt);
+                if (!$messageSaved) {
+                    break;
+                }
+            }
         }
-        exit;
+
+        if ($messageSaved) {
+            mysqli_commit($conn);
+            if ($recipientID !== null) {
+                header('Location: student_chat.php?group_id=' . $activeGroupID . '&dm=' . $recipientID);
+            } else {
+                header('Location: student_chat.php?group_id=' . $activeGroupID);
+            }
+            exit;
+        }
+
+        mysqli_rollback($conn);
+        foreach ($savedPhysicalFiles as $savedPath) {
+            if (is_file($savedPath)) {
+                @unlink($savedPath);
+            }
+        }
+        $flashMsg = 'Failed to send the message.';
+        $flashType = 'error';
     } elseif ($flashType !== 'error') {
-        $flashMsg  = 'Please type a message or attach a file.';
+        $flashMsg = 'Please type a message or attach at least one file.';
         $flashType = 'error';
     }
 }
@@ -850,6 +937,41 @@ if ($myGroup) {
         $messages[] = $row;
     }
     mysqli_stmt_close($stmt);
+
+    // Load every attachment for each message. Legacy messages still use attachment_id.
+    $messageAttachments = array();
+    if (count($messages) > 0) {
+        $messageIDs = array();
+        foreach ($messages as $chatMessage) {
+            $messageIDs[] = (int)$chatMessage['id'];
+        }
+        $placeholders = implode(',', array_fill(0, count($messageIDs), '?'));
+        $types = str_repeat('i', count($messageIDs));
+        $sql = "
+                SELECT
+                    cmf.message_id,
+                    f.id,
+                    f.file_name,
+                    f.file_size,
+                    f.file_type
+                FROM `chat_message_files` cmf
+                JOIN `files` f ON f.id = cmf.file_id
+                WHERE cmf.message_id IN ($placeholders)
+                ORDER BY cmf.id ASC
+            ";
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param($stmt, $types, ...$messageIDs);
+        mysqli_stmt_execute($stmt);
+        $rs = mysqli_stmt_get_result($stmt);
+        while ($attachment = mysqli_fetch_assoc($rs)) {
+            $messageID = (int)$attachment['message_id'];
+            if (!isset($messageAttachments[$messageID])) {
+                $messageAttachments[$messageID] = array();
+            }
+            $messageAttachments[$messageID][] = $attachment;
+        }
+        mysqli_stmt_close($stmt);
+    }
 
     // ---- 查詢所有置頂訊息 ----
     if ($dmStudentID > 0) {
@@ -1814,11 +1936,20 @@ if (!function_exists('initials')) {
             padding: 17px 20px;
             background: white;
             border-top: 1px solid #dddddd;
-            display: flex;
-            align-items: flex-end;
+            display: grid;
+            grid-template-columns: 46px minmax(0, 1fr) 46px minmax(100px, auto);
+            grid-template-areas:
+                "attach message emoji send"
+                "files files files files";
+            align-items: end;
             gap: 10px;
             position: relative;
         }
+        .message-input-area .attach-button { grid-area: attach; }
+        .message-input-area .message-input { grid-area: message; }
+        .message-input-area .emoji-button { grid-area: emoji; }
+        .message-input-area .send-button { grid-area: send; }
+        .message-input-area .selected-files { grid-area: files; }
 
         .attach-button {
             width: 46px;
@@ -1923,6 +2054,63 @@ if (!function_exists('initials')) {
         .selected-file .remove-file:hover {
             color: #d32f2f;
         }
+
+        .selected-files {
+            display: none;
+            width: 100%;
+            min-width: 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            padding: 7px;
+            background: #eaf7ee;
+            border: 2px solid #2e9d4d;
+            border-radius: 8px;
+            scrollbar-width: thin;
+        }
+        .selected-files.visible {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+        .selected-file-item {
+            min-width: 0;
+            max-width: 240px;
+            height: 30px;
+            padding: 0 7px 0 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            flex: 0 0 auto;
+            color: #176b2c;
+            background: white;
+            border: 1px solid #b9dfc3;
+            border-radius: 7px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .selected-file-item span {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .selected-file-item button {
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            flex-shrink: 0;
+            color: #a21b1b;
+            background: transparent;
+            border: 0;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1;
+        }
+        .message-attachments { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
 
         .message-input {
             min-height: 46px;
@@ -2299,11 +2487,16 @@ if (!function_exists('initials')) {
             .chat-header { align-items: flex-start; flex-direction: column; }
             .message-content { max-width: 80%; }
 
-            .message-input-area { flex-wrap: wrap; }
-            .message-input { min-width: 100%; }
+            .message-input-area {
+                grid-template-columns: 46px minmax(0, 1fr) 46px 78px;
+                grid-template-areas:
+                    "attach message emoji send"
+                    "files files files files";
+            }
+            .message-input { min-width: 0; }
             .attach-button,
             .emoji-button { width: 46px; height: 46px; }
-            .send-button { flex: 1; width: auto; }
+            .send-button { min-width: 78px; width: 78px; padding: 0 8px; }
 
             .emoji-picker { width: calc(100% - 20px); right: 10px; left: 10px; }
             .poll-card { max-width: 100%; }
@@ -2312,6 +2505,18 @@ if (!function_exists('initials')) {
             .msg-menu-btn { width: 28px; height: 28px; font-size: 16px; }
             .pinned-bar { padding: 8px 12px; }
             .pinned-item-sender { max-width: 80px; }
+        }
+
+        .calendar-link { right:104px; }
+        .bell-wrap { right:52px; }
+        .logout-icon-link { position:absolute; right:0; top:50%; transform:translateY(-50%); width:48px; height:48px; padding:4px; display:flex; align-items:center; justify-content:center; border-radius:50%; text-decoration:none; }
+        .logout-icon-link img { width:40px; height:40px; max-width:none; object-fit:contain; display:block; }
+        .logout-icon-link:hover { background:rgba(255,255,255,.15); }
+        @media(max-width:700px) {
+            .calendar-link { right:88px; }
+            .bell-wrap { right:44px; }
+            .logout-icon-link { width:40px; height:40px; }
+            .logout-icon-link img { width:34px; height:34px; }
         }
     </style>
 </head>
@@ -2360,20 +2565,25 @@ if (!function_exists('initials')) {
                 </div>
             <?php endif; ?>
         </div>
+        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+            <img src="logout.png" alt="Log Out">
+        </a>
     </div>
 
     <div class="function-menu">
         <a href="student_index.php" class="nav-link">Dashboard</a>
+        <a href="student_courses.php" class="nav-link">Courses</a>
         <a href="student_create_group.php" class="nav-link">Create Group</a>
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
         <a href="student_tools.php" class="nav-link">Tools</a>
+        <a href="student_wiki.php" class="nav-link">Notes</a>
         <a href="student_chat.php" class="nav-link active">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_notifications.php" class="nav-link">Notifications</a>
+        <a href="student_assessments.php" class="nav-link">Assessments</a>
         <a href="student_profile.php" class="nav-link">Profile</a>
-        <a href="logout.php" class="nav-link logout-link">Log Out</a>
+
     </div>
 </nav>
 
@@ -2720,48 +2930,61 @@ if (!function_exists('initials')) {
                                     </div>
                                 <?php endif; ?>
 
-                                <?php if (!empty($msg['attachment_name'])): ?>
-                                    <?php
-                                    $attExt  = strtolower(pathinfo($msg['attachment_name'], PATHINFO_EXTENSION));
-                                    $isImage = in_array($attExt, array('png', 'jpg', 'jpeg', 'gif', 'webp'));
-                                    ?>
-
-                                    <?php if ($isImage): ?>
-                                        <div class="attachment-image-wrap">
-                                            <a href="open_file.php?id=<?php echo (int)$msg['attachment_id']; ?>"
-                                               target="_blank"
-                                               title="Open full image">
-                                                <img src="open_file.php?id=<?php echo (int)$msg['attachment_id']; ?>"
-                                                     alt="<?php echo htmlspecialchars($msg['attachment_name']); ?>"
-                                                     class="attachment-image"
-                                                     loading="lazy">
-                                            </a>
-                                            <div class="attachment-image-meta">
-                                                <a href="download_file.php?id=<?php echo (int)$msg['attachment_id']; ?>"
-                                                   class="file-name-small"
-                                                   title="Download <?php echo htmlspecialchars($msg['attachment_name']); ?>">
-                                                    <?php echo htmlspecialchars($msg['attachment_name']); ?>
+                                <?php
+                                $filesForMessage = isset($messageAttachments[(int)$msg['id']])
+                                        ? $messageAttachments[(int)$msg['id']]
+                                        : array();
+                                if (count($filesForMessage) === 0 && !empty($msg['attachment_id'])) {
+                                    $filesForMessage[] = array(
+                                            'id' => (int)$msg['attachment_id'],
+                                            'file_name' => $msg['attachment_name'],
+                                            'file_size' => $msg['attachment_size'],
+                                            'file_type' => $msg['attachment_type']
+                                    );
+                                }
+                                ?>
+                                <?php if (count($filesForMessage) > 0): ?>
+                                    <div class="message-attachments">
+                                        <?php foreach ($filesForMessage as $attachedFile): ?>
+                                            <?php
+                                            $attachedExt = strtolower(pathinfo($attachedFile['file_name'], PATHINFO_EXTENSION));
+                                            $attachedIsImage = in_array($attachedExt, array('png', 'jpg', 'jpeg', 'gif', 'webp'), true);
+                                            ?>
+                                            <?php if ($attachedIsImage): ?>
+                                                <div class="attachment-image-wrap">
+                                                    <a href="open_file.php?id=<?php echo (int)$attachedFile['id']; ?>" target="_blank">
+                                                        <img
+                                                                src="open_file.php?id=<?php echo (int)$attachedFile['id']; ?>"
+                                                                alt="<?php echo htmlspecialchars($attachedFile['file_name']); ?>"
+                                                                class="attachment-image"
+                                                                loading="lazy"
+                                                        >
+                                                    </a>
+                                                    <div class="attachment-image-meta">
+                                                        <a
+                                                                href="download_file.php?id=<?php echo (int)$attachedFile['id']; ?>"
+                                                                class="file-name-small"
+                                                        ><?php echo htmlspecialchars($attachedFile['file_name']); ?></a>
+                                                        <span class="file-size-small"><?php echo htmlspecialchars($attachedFile['file_size']); ?></span>
+                                                    </div>
+                                                </div>
+                                            <?php else: ?>
+                                                <a
+                                                        href="download_file.php?id=<?php echo (int)$attachedFile['id']; ?>"
+                                                        class="attachment-chip"
+                                                >
+                                                    <div class="attachment-icon">
+                                                        <?php echo htmlspecialchars($attachedFile['file_type'] ?: 'FILE'); ?>
+                                                    </div>
+                                                    <div class="attachment-info">
+                                                        <h4><?php echo htmlspecialchars($attachedFile['file_name']); ?></h4>
+                                                        <p><?php echo htmlspecialchars($attachedFile['file_size']); ?></p>
+                                                    </div>
                                                 </a>
-                                                <span class="file-size-small">
-                                                    <?php echo htmlspecialchars($msg['attachment_size']); ?>
-                                                </span>
-                                            </div>
-                                        </div>
-                                    <?php else: ?>
-                                        <a href="download_file.php?id=<?php echo (int)$msg['attachment_id']; ?>"
-                                           class="attachment-chip"
-                                           title="Download <?php echo htmlspecialchars($msg['attachment_name']); ?>">
-                                            <div class="attachment-icon">
-                                                <?php echo htmlspecialchars($msg['attachment_type'] ?: 'FILE'); ?>
-                                            </div>
-                                            <div class="attachment-info">
-                                                <h4><?php echo htmlspecialchars($msg['attachment_name']); ?></h4>
-                                                <p><?php echo htmlspecialchars($msg['attachment_size']); ?></p>
-                                            </div>
-                                        </a>
-                                    <?php endif; ?>
+                                            <?php endif; ?>
+                                        <?php endforeach; ?>
+                                    </div>
                                 <?php endif; ?>
-
                                 <span class="message-time">
                                     <?php echo date('H:i', strtotime($msg['created_at'])); ?>
                                 </span>
@@ -2800,15 +3023,13 @@ if (!function_exists('initials')) {
 
                     <input type="file"
                            id="chatFile"
-                           name="chatFile"
+                           name="chatFiles[]"
+                           multiple
                            style="display:none;"
                            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip,.fig,.sql,.ipynb"
                            onchange="onFileSelected()">
 
-                    <div class="selected-file" id="selectedFile">
-                        <span class="file-label" id="selectedFileName"></span>
-                        <button type="button" class="remove-file" onclick="clearSelectedFile()" title="Remove">✕</button>
-                    </div>
+                    <div class="selected-files" id="selectedFiles"></div>
 
                     <textarea
                             name="message"
@@ -2931,12 +3152,12 @@ if (!function_exists('initials')) {
         var charCount    = document.getElementById('charCount');
         var fileInput    = document.getElementById('chatFile');
         var attachBtn    = document.getElementById('attachBtn');
-        var selectedFile = document.getElementById('selectedFile');
-        var selFileName  = document.getElementById('selectedFileName');
+        var selectedFiles = document.getElementById('selectedFiles');
 
         if (!input || !sendBtn || !form) return;
 
         var MAX_LEN = 1000;
+        var selectedFilesStore = [];
 
         function autoResize() {
             input.style.height = '46px';
@@ -2947,7 +3168,7 @@ if (!function_exists('initials')) {
         function updateState() {
             var len = input.value.length;
             var hasText = (input.value.trim() !== '');
-            var hasFile = (fileInput && fileInput.files && fileInput.files.length > 0);
+            var hasFile = selectedFilesStore.length > 0;
 
             sendBtn.disabled = !(hasText || hasFile);
 
@@ -2967,7 +3188,7 @@ if (!function_exists('initials')) {
                 e.preventDefault();
 
                 var hasText = (input.value.trim() !== '');
-                var hasFile = (fileInput && fileInput.files && fileInput.files.length > 0);
+                var hasFile = selectedFilesStore.length > 0;
 
                 if (hasText || hasFile) {
                     form.submit();
@@ -2976,25 +3197,80 @@ if (!function_exists('initials')) {
         });
 
         window.onFileSelected = function () {
-            if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
-                return;
+            if (!fileInput || !fileInput.files) return;
+
+            var newlySelected = Array.prototype.slice.call(fileInput.files);
+
+            newlySelected.forEach(function (file) {
+                var duplicate = selectedFilesStore.some(function (existingFile) {
+                    return existingFile.name === file.name
+                        && existingFile.size === file.size
+                        && existingFile.lastModified === file.lastModified;
+                });
+
+                if (!duplicate && selectedFilesStore.length < 10) {
+                    selectedFilesStore.push(file);
+                }
+            });
+
+            if (selectedFilesStore.length >= 10 && newlySelected.length > 0) {
+                selectedFilesStore = selectedFilesStore.slice(0, 10);
             }
 
-            var name = fileInput.files[0].name;
-
-            if (selFileName) selFileName.textContent = name;
-            if (selectedFile) selectedFile.classList.add('visible');
-            if (attachBtn) attachBtn.classList.add('has-file');
-
+            syncFileInput();
+            renderSelectedFiles();
             updateState();
             input.focus();
         };
 
-        window.clearSelectedFile = function () {
-            if (fileInput) fileInput.value = '';
-            if (selectedFile) selectedFile.classList.remove('visible');
-            if (attachBtn) attachBtn.classList.remove('has-file');
+        function syncFileInput() {
+            if (!fileInput) return;
 
+            var transfer = new DataTransfer();
+            selectedFilesStore.forEach(function (file) {
+                transfer.items.add(file);
+            });
+            fileInput.files = transfer.files;
+        }
+
+        function renderSelectedFiles() {
+            if (!selectedFiles) return;
+
+            selectedFiles.innerHTML = '';
+
+            selectedFilesStore.forEach(function (file, index) {
+                var item = document.createElement('div');
+                item.className = 'selected-file-item';
+
+                var name = document.createElement('span');
+                name.textContent = file.name;
+                item.appendChild(name);
+
+                var removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.textContent = '×';
+                removeButton.title = 'Remove this file';
+                removeButton.setAttribute('aria-label', 'Remove ' + file.name);
+                removeButton.addEventListener('click', function () {
+                    selectedFilesStore.splice(index, 1);
+                    syncFileInput();
+                    renderSelectedFiles();
+                    updateState();
+                });
+                item.appendChild(removeButton);
+                selectedFiles.appendChild(item);
+            });
+
+            selectedFiles.classList.toggle('visible', selectedFilesStore.length > 0);
+            if (attachBtn) {
+                attachBtn.classList.toggle('has-file', selectedFilesStore.length > 0);
+            }
+        }
+
+        window.clearSelectedFile = function () {
+            selectedFilesStore = [];
+            syncFileInput();
+            renderSelectedFiles();
             updateState();
             input.focus();
         };
@@ -3190,7 +3466,10 @@ if (!function_exists('initials')) {
         window.chooseUploadFile = function () {
             attachMenu.classList.remove('open');
             var fileInput = document.getElementById('chatFile');
-            if (fileInput) fileInput.click();
+            if (fileInput) {
+                fileInput.value = '';
+                fileInput.click();
+            }
         };
 
         window.openVoteModal = function () {

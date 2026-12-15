@@ -747,6 +747,18 @@ if (!function_exists('timeAgo')) {
             .activity-item { flex-direction: column; align-items: flex-start; }
             .activity-chips { width: 100%; justify-content: flex-start; }
         }
+
+        .calendar-link { right:104px; }
+        .bell-wrap { right:52px; }
+        .logout-icon-link { position:absolute; right:0; top:50%; transform:translateY(-50%); width:48px; height:48px; padding:4px; display:flex; align-items:center; justify-content:center; border-radius:50%; text-decoration:none; }
+        .logout-icon-link img { width:40px; height:40px; max-width:none; object-fit:contain; display:block; }
+        .logout-icon-link:hover { background:rgba(255,255,255,.15); }
+        @media(max-width:700px) {
+            .calendar-link { right:88px; }
+            .bell-wrap { right:44px; }
+            .logout-icon-link { width:40px; height:40px; }
+            .logout-icon-link img { width:34px; height:34px; }
+        }
     </style>
 </head>
 
@@ -794,20 +806,25 @@ if (!function_exists('timeAgo')) {
                 </div>
             <?php endif; ?>
         </div>
+        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+            <img src="logout.png" alt="Log Out">
+        </a>
     </div>
 
     <div class="function-menu">
         <a href="student_index.php" class="nav-link">Dashboard</a>
+        <a href="student_courses.php" class="nav-link">Courses</a>
         <a href="student_create_group.php" class="nav-link">Create Group</a>
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link">Tasks</a>
         <a href="student_files.php" class="nav-link">Files</a>
         <a href="student_tools.php" class="nav-link">Tools</a>
+        <a href="student_wiki.php" class="nav-link">Notes</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_notifications.php" class="nav-link">Notifications</a>
+        <a href="student_assessments.php" class="nav-link">Assessments</a>
         <a href="student_profile.php" class="nav-link active">Profile</a>
-        <a href="logout.php" class="nav-link logout-link">Log Out</a>
+
     </div>
 </nav>
 

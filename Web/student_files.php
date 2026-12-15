@@ -220,6 +220,131 @@ if (!$myGroup && count($myGroups) > 0) {
 }
 
 // =========================================================
+// 4.5 Folder actions
+// =========================================================
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $myGroup) {
+    if (isset($_POST['createFolder'])) {
+        $folderName = trim(isset($_POST['folderName']) ? $_POST['folderName'] : '');
+        $folderName = preg_replace('/\s+/', ' ', $folderName);
+
+        if ($folderName === '' || strlen($folderName) > 120) {
+            header('Location: student_files.php?group_id=' . $activeGroupID . '&msg=badfolder');
+            exit;
+        }
+
+        $stmt = mysqli_prepare($conn, "
+            INSERT INTO `file_folders` (group_id, created_by, folder_name)
+            VALUES (?, ?, ?)
+        ");
+        mysqli_stmt_bind_param($stmt, "iis", $activeGroupID, $studentID, $folderName);
+        $ok = mysqli_stmt_execute($stmt);
+        $errno = mysqli_stmt_errno($stmt);
+        mysqli_stmt_close($stmt);
+
+        $message = $ok ? 'foldercreated' : ($errno === 1062 ? 'folderexists' : 'error');
+        header('Location: student_files.php?group_id=' . $activeGroupID . '&msg=' . $message);
+        exit;
+    }
+
+    if (isset($_POST['deleteFolder'])) {
+        $folderID = (int)(isset($_POST['folderID']) ? $_POST['folderID'] : 0);
+
+        // Delete all physical files in this group folder first.
+        $stmt = mysqli_prepare($conn, "
+            SELECT f.id, f.stored_name
+            FROM `files` f
+            JOIN `file_folders` ff ON ff.id = f.folder_id
+            WHERE ff.id = ? AND ff.group_id = ?
+        ");
+        mysqli_stmt_bind_param($stmt, "ii", $folderID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $folderFileResult = mysqli_stmt_get_result($stmt);
+        $folderFileIDs = array();
+
+        while ($folderFile = mysqli_fetch_assoc($folderFileResult)) {
+            $folderFileIDs[] = (int)$folderFile['id'];
+            if (!empty($folderFile['stored_name'])) {
+                $path = __DIR__ . '/uploads/chat_files/' . basename($folderFile['stored_name']);
+                if (is_file($path)) {
+                    @unlink($path);
+                }
+            }
+        }
+        mysqli_stmt_close($stmt);
+
+        // Remove the folder file database records before deleting the folder.
+        $stmt = mysqli_prepare($conn, "
+            DELETE f
+            FROM `files` f
+            JOIN `file_folders` ff ON ff.id = f.folder_id
+            WHERE ff.id = ? AND ff.group_id = ?
+        ");
+        mysqli_stmt_bind_param($stmt, "ii", $folderID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+
+        $stmt = mysqli_prepare($conn, "
+            DELETE FROM `file_folders`
+            WHERE id = ? AND group_id = ?
+        ");
+        mysqli_stmt_bind_param($stmt, "ii", $folderID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $deleted = mysqli_stmt_affected_rows($stmt) > 0;
+        mysqli_stmt_close($stmt);
+
+        header(
+                'Location: student_files.php?group_id=' . $activeGroupID .
+                '&msg=' . ($deleted ? 'folderdeleted' : 'error')
+        );
+        exit;
+    }
+
+    if (isset($_POST['deleteFolderFile'])) {
+        $fileID = (int)(isset($_POST['fileID']) ? $_POST['fileID'] : 0);
+
+        $stmt = mysqli_prepare($conn, "
+            SELECT f.stored_name
+            FROM `files` f
+            JOIN `file_folders` ff ON ff.id = f.folder_id
+            WHERE f.id = ? AND ff.group_id = ?
+            LIMIT 1
+        ");
+        mysqli_stmt_bind_param($stmt, "ii", $fileID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $fileRow = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+
+        if ($fileRow) {
+            $stmt = mysqli_prepare($conn, "
+                DELETE f
+                FROM `files` f
+                JOIN `file_folders` ff ON ff.id = f.folder_id
+                WHERE f.id = ? AND ff.group_id = ?
+            ");
+            mysqli_stmt_bind_param($stmt, "ii", $fileID, $activeGroupID);
+            mysqli_stmt_execute($stmt);
+            $deleted = mysqli_stmt_affected_rows($stmt) > 0;
+            mysqli_stmt_close($stmt);
+
+            if ($deleted && !empty($fileRow['stored_name'])) {
+                $path = __DIR__ . '/uploads/chat_files/' . basename($fileRow['stored_name']);
+                if (is_file($path)) {
+                    @unlink($path);
+                }
+            }
+        } else {
+            $deleted = false;
+        }
+
+        header(
+                'Location: student_files.php?group_id=' . $activeGroupID .
+                '&msg=' . ($deleted ? 'filedeleted' : 'error')
+        );
+        exit;
+    }
+}
+
+// =========================================================
 // 5. Flash messages
 // =========================================================
 $flashMsg  = '';
@@ -243,11 +368,86 @@ if (isset($_GET['msg'])) {
             $flashMsg  = 'Upload failed. Please try again.';
             $flashType = 'error';
             break;
+        case 'foldercreated':
+            $flashMsg  = 'Folder created successfully.';
+            $flashType = 'success';
+            break;
+        case 'folderdeleted':
+            $flashMsg  = 'Folder and its files were deleted.';
+            $flashType = 'success';
+            break;
+        case 'filedeleted':
+            $flashMsg  = 'File deleted successfully.';
+            $flashType = 'success';
+            break;
+        case 'folderexists':
+            $flashMsg  = 'A folder with this name already exists.';
+            $flashType = 'error';
+            break;
+        case 'badfolder':
+            $flashMsg  = 'Enter a folder name between 1 and 120 characters.';
+            $flashType = 'error';
+            break;
         case 'error':
             $flashMsg  = 'Something went wrong. Please try again.';
             $flashType = 'error';
             break;
     }
+}
+
+// =========================================================
+// 5.5 Project folders and their files
+// =========================================================
+$projectFolders = array();
+$folderFiles = array();
+
+if ($myGroup) {
+    $stmt = mysqli_prepare($conn, "
+        SELECT ff.id, ff.folder_name, ff.created_at, u.username AS creator_name
+        FROM `file_folders` ff
+        JOIN `students` s ON s.id = ff.created_by
+        JOIN `users` u ON u.id = s.user_id
+        WHERE ff.group_id = ?
+        ORDER BY ff.folder_name ASC
+    ");
+    mysqli_stmt_bind_param($stmt, "i", $activeGroupID);
+    mysqli_stmt_execute($stmt);
+    $folderResult = mysqli_stmt_get_result($stmt);
+
+    while ($folder = mysqli_fetch_assoc($folderResult)) {
+        $projectFolders[] = $folder;
+    }
+    mysqli_stmt_close($stmt);
+
+    $stmt = mysqli_prepare($conn, "
+        SELECT
+            f.id,
+            f.folder_id,
+            f.file_name,
+            f.display_name,
+            f.file_size,
+            f.file_type,
+            f.uploaded_at,
+            u.username AS uploader_name
+        FROM `files` f
+        JOIN `file_folders` ff ON ff.id = f.folder_id
+        JOIN `students` s ON s.id = f.uploader_id
+        JOIN `users` u ON u.id = s.user_id
+        WHERE ff.group_id = ?
+        ORDER BY f.uploaded_at DESC
+    ");
+    mysqli_stmt_bind_param($stmt, "i", $activeGroupID);
+    mysqli_stmt_execute($stmt);
+    $folderFilesResult = mysqli_stmt_get_result($stmt);
+
+    while ($folderFile = mysqli_fetch_assoc($folderFilesResult)) {
+        $folderID = (int)$folderFile['folder_id'];
+        if (!isset($folderFiles[$folderID])) {
+            $folderFiles[$folderID] = array();
+        }
+        $folderFiles[$folderID][] = $folderFile;
+    }
+    mysqli_stmt_close($stmt);
 }
 
 // =========================================================
@@ -267,7 +467,7 @@ $storageBytes = 0;
 
 if ($myGroup) {
 
-    $where  = array("f.group_id = ?");
+    $where  = array("f.group_id = ?", "f.folder_id IS NULL");
     $params = array($activeGroupID);
     $types  = 'i';
 
@@ -831,6 +1031,125 @@ foreach ($files as $f) {
 
         .muted { color: #777; font-size: 14px; }
 
+
+        .folder-section {
+            padding: 28px;
+            margin-bottom: 25px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1);
+        }
+        .create-folder-form {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 24px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .folder-name-input {
+            flex: 1;
+            min-width: 240px;
+            height: 44px;
+            padding: 0 13px;
+            border: 2px solid #ccc;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
+        .folder-name-input:focus { border-color: black; }
+        .create-folder-btn {
+            height: 44px;
+            padding: 0 18px;
+            color: white;
+            background: black;
+            border: 2px solid black;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .project-folder-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .project-folder {
+            border: 1px solid #ddd;
+            border-radius: 11px;
+            overflow: hidden;
+            background: #fafafa;
+        }
+        .folder-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 15px 17px;
+            background: #f3f5f8;
+            border-bottom: 1px solid #ddd;
+        }
+        .folder-icon {
+            width: 42px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            background: #245889;
+            border-radius: 7px;
+            font-size: 20px;
+        }
+        .folder-title { flex: 1; min-width: 0; }
+        .folder-title h3 { font-size: 16px; }
+        .folder-title p { margin-top: 3px; color: #777; font-size: 11px; }
+        .folder-upload-label {
+            height: 34px;
+            padding: 0 12px;
+            display: inline-flex;
+            align-items: center;
+            color: #245889;
+            background: white;
+            border: 1.5px solid #245889;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .folder-upload-label:hover { color: white; background: #245889; }
+        .folder-upload-label input { display: none; }
+        .folder-delete-btn,
+        .folder-file-delete-btn {
+            width: 30px;
+            height: 30px;
+            padding-bottom: 3px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #c62828;
+            background: white;
+            border: 1.5px solid #c62828;
+            border-radius: 7px;
+            font-size: 20px;
+            font-weight: bold;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .folder-delete-btn:hover,
+        .folder-file-delete-btn:hover { color: white; background: #c62828; }
+        .folder-body { padding: 12px 16px; }
+        .folder-empty { padding: 12px; color: #888; font-size: 13px; }
+        .folder-file-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto auto auto;
+            gap: 14px;
+            align-items: center;
+            padding: 10px 8px;
+            border-bottom: 1px solid #e8e8e8;
+        }
+        .folder-file-row:last-child { border-bottom: 0; }
+        .folder-file-name { min-width: 0; font-weight: bold; overflow-wrap: anywhere; }
+        .folder-file-meta { color: #777; font-size: 12px; white-space: nowrap; }
+        .folder-file-link { color: #175196; font-size: 12px; font-weight: bold; }
+
         @media (max-width: 1050px) {
             .summary-grid { grid-template-columns: repeat(2, 1fr); }
             .file-item { grid-template-columns: 55px 2fr 1fr auto; }
@@ -855,6 +1174,26 @@ foreach ($files as $f) {
             .file-detail, .file-actions { grid-column: 1 / -1; }
             .group-switcher { flex-direction: column; align-items: stretch; }
             .group-switcher select { min-width: 100%; }
+        }
+
+        /* Calendar, Notifications, Logout: right-aligned header icons */
+        .calendar-link { right: 104px; }
+        .bell-wrap { right: 52px; }
+        .logout-icon-link {
+            position: absolute; right: 0; top: 50%;
+            transform: translateY(-50%);
+            width: 48px; height: 48px; padding: 4px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 50%; text-decoration: none;
+        }
+        .logout-icon-link img { width: 40px; height: 40px; max-width: none; object-fit: contain; display: block; }
+        .logout-icon-link:hover { background: rgba(255,255,255,.15); }
+        .logout-icon-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        @media(max-width:700px) {
+            .calendar-link { right: 88px; }
+            .bell-wrap { right: 44px; }
+            .logout-icon-link { width: 40px; height: 40px; }
+            .logout-icon-link img { width: 34px; height: 34px; }
         }
     </style>
 </head>
@@ -903,20 +1242,25 @@ foreach ($files as $f) {
                 </div>
             <?php endif; ?>
         </div>
+        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+            <img src="logout.png" alt="Log Out">
+        </a>
     </div>
 
     <div class="function-menu">
         <a href="student_index.php" class="nav-link">Dashboard</a>
+        <a href="student_courses.php" class="nav-link">Courses</a>
         <a href="student_create_group.php" class="nav-link">Create Group</a>
         <a href="my_team.php" class="nav-link">My Team</a>
         <a href="student_task.php" class="nav-link">Tasks</a>
         <a href="student_files.php" class="nav-link active">Files</a>
         <a href="student_tools.php" class="nav-link">Tools</a>
+        <a href="student_wiki.php" class="nav-link">Notes</a>
         <a href="student_chat.php" class="nav-link">Group Chat</a>
         <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_notifications.php" class="nav-link">Notifications</a>
+        <a href="student_assessments.php" class="nav-link">Assessments</a>
         <a href="student_profile.php" class="nav-link">Profile</a>
-        <a href="logout.php" class="nav-link logout-link">Log Out</a>
+
     </div>
 </nav>
 
@@ -996,6 +1340,129 @@ foreach ($files as $f) {
                 <p class="summary-number"><?php echo $storagePct; ?>%</p>
                 <p class="summary-description"><?php echo htmlspecialchars($storageText); ?> of 1 GB</p>
             </div>
+        </section>
+
+        <!-- Project folders -->
+        <section class="folder-section">
+            <h2 class="section-title">Create Folder</h2>
+
+            <form method="post" class="create-folder-form">
+                <input
+                        type="text"
+                        name="folderName"
+                        class="folder-name-input"
+                        maxlength="120"
+                        placeholder="Enter folder name"
+                        required
+                >
+                <button type="submit" name="createFolder" class="create-folder-btn">
+                    + Create Folder
+                </button>
+            </form>
+
+            <h2 class="section-title">Project Folders</h2>
+
+            <?php if (count($projectFolders) === 0): ?>
+                <p class="muted">No project folders yet.</p>
+            <?php else: ?>
+                <div class="project-folder-list">
+                    <?php foreach ($projectFolders as $folder): ?>
+                        <?php
+                        $folderID = (int)$folder['id'];
+                        $filesInFolder = isset($folderFiles[$folderID])
+                                ? $folderFiles[$folderID]
+                                : array();
+                        ?>
+                        <article class="project-folder">
+                            <div class="folder-header">
+                                <div class="folder-icon">▰</div>
+                                <div class="folder-title">
+                                    <h3><?php echo htmlspecialchars($folder['folder_name']); ?></h3>
+                                    <p>
+                                        <?php echo count($filesInFolder); ?> file(s)
+                                        · Created by <?php echo htmlspecialchars($folder['creator_name']); ?>
+                                    </p>
+                                </div>
+
+                                <form
+                                        action="upload_folder_file.php"
+                                        method="post"
+                                        enctype="multipart/form-data"
+                                >
+                                    <input type="hidden" name="groupID" value="<?php echo $activeGroupID; ?>">
+                                    <input type="hidden" name="folderID" value="<?php echo $folderID; ?>">
+                                    <label class="folder-upload-label">
+                                        + Add File
+                                        <input
+                                                type="file"
+                                                name="folderFile"
+                                                required
+                                                onchange="if (this.files.length) this.form.submit();"
+                                        >
+                                    </label>
+                                </form>
+
+                                <form
+                                        method="post"
+                                        onsubmit="return confirm('Delete this folder and every file inside it?');"
+                                >
+                                    <input type="hidden" name="folderID" value="<?php echo $folderID; ?>">
+                                    <button
+                                            type="submit"
+                                            name="deleteFolder"
+                                            class="folder-delete-btn"
+                                            title="Delete folder"
+                                            aria-label="Delete folder"
+                                    >−</button>
+                                </form>
+                            </div>
+
+                            <div class="folder-body">
+                                <?php if (count($filesInFolder) === 0): ?>
+                                    <p class="folder-empty">This folder is empty.</p>
+                                <?php else: ?>
+                                    <?php foreach ($filesInFolder as $folderFile): ?>
+                                        <?php
+                                        $folderShownName = !empty($folderFile['display_name'])
+                                                ? $folderFile['display_name']
+                                                : $folderFile['file_name'];
+                                        ?>
+                                        <div class="folder-file-row">
+                                            <div class="folder-file-name">
+                                                <?php echo htmlspecialchars($folderShownName); ?>
+                                            </div>
+                                            <div class="folder-file-meta">
+                                                <?php echo htmlspecialchars($folderFile['file_size'] ?: '—'); ?>
+                                            </div>
+                                            <a
+                                                    href="download_file.php?id=<?php echo (int)$folderFile['id']; ?>"
+                                                    class="folder-file-link"
+                                            >Download</a>
+                                            <form
+                                                    method="post"
+                                                    onsubmit="return confirm('Delete this file?');"
+                                            >
+                                                <input
+                                                        type="hidden"
+                                                        name="fileID"
+                                                        value="<?php echo (int)$folderFile['id']; ?>"
+                                                >
+                                                <button
+                                                        type="submit"
+                                                        name="deleteFolderFile"
+                                                        class="folder-file-delete-btn"
+                                                        title="Delete file"
+                                                        aria-label="Delete file"
+                                                >−</button>
+                                            </form>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php endif; ?>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
         </section>
 
         <!-- Upload -->
