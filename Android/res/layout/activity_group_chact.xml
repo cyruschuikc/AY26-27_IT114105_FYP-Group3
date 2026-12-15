@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/flChatGroups"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F4F6">
+
+    <!-- 可捲動 ListView -->
+    <ListView
+        android:id="@+id/lvChatGroups"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:divider="#E5E7EB"
+        android:dividerHeight="1dp"
+        android:paddingTop="64dp"
+        android:paddingBottom="88dp"
+        android:scrollbars="vertical"
+        tools:listitem="@layout/item_chat_group_row"/>
+
+    <!-- 空列表提示（可選） -->
+
+    <!-- 頂部 Chat Groups Bar -->
+    <FrameLayout
+        android:id="@+id/flChatGroupsHeader"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_gravity="top"
+        android:background="#004C99"
+        android:elevation="4dp"
+        android:paddingHorizontal="16dp">
+
+        <TextView
+            android:id="@+id/tvChatGroupsTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start|center_vertical"
+            android:text="Chat Groups"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnSearchChatGroups"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Search Group(s)"
+            android:src="@android:drawable/ic_menu_search"
+            app:tint="#FFFFFF" />
+    </FrameLayout>
+
+    <!-- 右下角 + 按鈕 -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabAddChatGroup"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|bottom"
+        android:layout_margin="20dp"
+        android:contentDescription="New Group"
+        android:src="@android:drawable/ic_input_add"
+        app:backgroundTint="#004C99"
+        app:tint="#FFFFFF" />
+
+</FrameLayout>
