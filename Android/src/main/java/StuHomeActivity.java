@@ -38,6 +38,8 @@ public class StuHomeActivity extends AppCompatActivity {
     private String currentRole = "";
     private String currentAvatarUrl = "";
     private int currentTwoFaEnabled = 1;
+    private boolean isRootMode = false;
+    private String rootTargetPortal = LoginActivity.PORTAL_STUDENT;
     private int currentStudentId = -1;
     private int selectedProjectId = -1;
 
@@ -71,7 +73,10 @@ public class StuHomeActivity extends AppCompatActivity {
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_stu_home);
 
-        View rootView = findViewById(android.R.id.content);
+        View rootView = findViewById(R.id.FrameLayout);
+        if (rootView == null) {
+            rootView = findViewById(android.R.id.content);
+        }
         if (rootView != null) {
             ViewCompat.setOnApplyWindowInsetsListener(rootView, (v, insets) -> {
                 Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -148,7 +153,6 @@ public class StuHomeActivity extends AppCompatActivity {
 
                 @Override
                 public void onNothingSelected(AdapterView<?> parent) {
-                    // Keep current display
                 }
             });
         }
@@ -183,6 +187,8 @@ public class StuHomeActivity extends AppCompatActivity {
         intent.putExtra(LoginActivity.KEY_USER_ROLE, currentRole);
         intent.putExtra(LoginActivity.KEY_USER_AVATAR_URL, currentAvatarUrl);
         intent.putExtra(LoginActivity.KEY_TWO_FA_ENABLED, currentTwoFaEnabled);
+        intent.putExtra(LoginActivity.EXTRA_IS_ROOT_MODE, isRootMode);
+        intent.putExtra(LoginActivity.EXTRA_ROOT_TARGET_PORTAL, rootTargetPortal);
         intent.putExtra(VerifyActivity.EXTRA_STUDENT_ID, currentStudentId);
         intent.putExtra(EXTRA_PROJECT_ID, selectedProjectId);
         startActivity(intent);
@@ -212,6 +218,14 @@ public class StuHomeActivity extends AppCompatActivity {
                 LoginActivity.KEY_TWO_FA_ENABLED,
                 prefs.getInt(LoginActivity.KEY_TWO_FA_ENABLED, 1)
         );
+        isRootMode = intent.getBooleanExtra(
+                LoginActivity.EXTRA_IS_ROOT_MODE,
+                prefs.getBoolean(LoginActivity.KEY_IS_ROOT_MODE, false)
+        );
+        String extraPortal = intent.getStringExtra(LoginActivity.EXTRA_ROOT_TARGET_PORTAL);
+        rootTargetPortal = !TextUtils.isEmpty(extraPortal)
+                ? extraPortal
+                : prefs.getString(LoginActivity.KEY_ROOT_TARGET_PORTAL, LoginActivity.PORTAL_STUDENT);
         selectedProjectId = intent.getIntExtra(
                 EXTRA_PROJECT_ID,
                 prefs.getInt(EXTRA_PROJECT_ID, -1)
@@ -257,7 +271,8 @@ public class StuHomeActivity extends AppCompatActivity {
     private void bindWelcomeHeader() {
         if (tvWellBack != null) {
             String displayName = !TextUtils.isEmpty(currentUsername) ? currentUsername : "Student";
-            tvWellBack.setText("Welcome back, " + displayName);
+            String suffix = isRootMode ? " [ROOT]" : "";
+            tvWellBack.setText("Welcome back, " + displayName + suffix);
         }
     }
 
@@ -293,7 +308,7 @@ public class StuHomeActivity extends AppCompatActivity {
 
         String sql;
         String[] args;
-        if (currentStudentId >= 0) {
+        if (currentStudentId >= 0 && !isRootMode) {
             sql = "SELECT DISTINCT p.id, p.name, COALESCE(p.progress, 0) AS progress, p.status, COALESCE(c.semester, '') AS semester " +
                     "FROM group_members gm " +
                     "INNER JOIN \"groups\" g ON g.id = gm.group_id " +

@@ -28,6 +28,7 @@ import java.util.Locale;
 public class VerifyActivity extends AppCompatActivity {
 
     public static final String EXTRA_STUDENT_ID = "student_id";
+    public static final String EXTRA_TEACHER_ID = "teacher_id";
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private TeamBoxMetaDBhelper METAdbHelper;
@@ -43,7 +44,10 @@ public class VerifyActivity extends AppCompatActivity {
     private String pendingRole = "";
     private String pendingAvatarUrl = "";
     private int pendingTwoFaEnabled = 1;
+    private boolean isRootMode = false;
+    private String rootTargetPortal = LoginActivity.PORTAL_STUDENT;
     private int resolvedStudentId = -1;
+    private int resolvedTeacherId = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,7 +83,7 @@ public class VerifyActivity extends AppCompatActivity {
 
     private void refreshSessionAndGenerateOtp(Intent intent) {
         loadIncomingUserData(intent);
-        if (pendingUserId >= 0 && pendingTwoFaEnabled == 0) {
+        if (pendingUserId >= 0 && pendingTwoFaEnabled == 0 && !isRootMode) {
             completeVerification(true);
             return;
         }
@@ -206,10 +210,32 @@ public class VerifyActivity extends AppCompatActivity {
                 LoginActivity.KEY_TWO_FA_ENABLED,
                 prefs.getInt(LoginActivity.KEY_TWO_FA_ENABLED, 1)
         );
+
+        isRootMode = intent.getBooleanExtra(
+                LoginActivity.EXTRA_IS_ROOT_MODE,
+                prefs.getBoolean(LoginActivity.KEY_IS_ROOT_MODE, false)
+        );
+
+        String extraPortal = intent.getStringExtra(LoginActivity.EXTRA_ROOT_TARGET_PORTAL);
+        if (!TextUtils.isEmpty(extraPortal)) {
+            rootTargetPortal = extraPortal;
+        } else {
+            rootTargetPortal = prefs.getString(LoginActivity.KEY_ROOT_TARGET_PORTAL, LoginActivity.PORTAL_STUDENT);
+        }
     }
 
     private int resolveStudentId(SQLiteDatabase db, int userId) {
         String sql = "SELECT id FROM students WHERE user_id = ? LIMIT 1";
+        try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId)})) {
+            if (cursor.moveToFirst()) {
+                return cursor.getInt(cursor.getColumnIndexOrThrow("id"));
+            }
+        }
+        return -1;
+    }
+
+    private int resolveTeacherId(SQLiteDatabase db, int userId) {
+        String sql = "SELECT id FROM teachers WHERE user_id = ? LIMIT 1";
         try (Cursor cursor = db.rawQuery(sql, new String[]{String.valueOf(userId)})) {
             if (cursor.moveToFirst()) {
                 return cursor.getInt(cursor.getColumnIndexOrThrow("id"));
@@ -223,7 +249,7 @@ public class VerifyActivity extends AppCompatActivity {
     }
 
     protected void completeVerification(boolean bypassOtp) {
-        if (!bypassOtp && pendingTwoFaEnabled != 0) {
+        if (!bypassOtp && (pendingTwoFaEnabled != 0 || isRootMode)) {
             String enteredOtp = getEnteredOtp();
             if (enteredOtp.length() < 6) {
                 Toast.makeText(this, "Please enter all 6 digits", Toast.LENGTH_SHORT).show();
@@ -264,6 +290,20 @@ public class VerifyActivity extends AppCompatActivity {
         }
 
         resolvedStudentId = resolveStudentId(METAdb, pendingUserId);
+        resolvedTeacherId = resolveTeacherId(METAdb, pendingUserId);
+
+        String normalizedRole = pendingRole != null ? pendingRole.trim().toLowerCase(Locale.ROOT) : "";
+        Class<?> destinationActivity;
+        if ("admin".equals(normalizedRole) || "root".equals(normalizedRole) || isRootMode) {
+            isRootMode = true;
+            destinationActivity = LoginActivity.PORTAL_TEACHER.equalsIgnoreCase(rootTargetPortal)
+                    ? TeacherHomeActivity.class
+                    : StuHomeActivity.class;
+        } else if ("teacher".equals(normalizedRole)) {
+            destinationActivity = TeacherHomeActivity.class;
+        } else {
+            destinationActivity = StuHomeActivity.class;
+        }
 
         SharedPreferences prefs = getSharedPreferences(LoginActivity.PREF_NAME, MODE_PRIVATE);
         prefs.edit()
@@ -273,19 +313,29 @@ public class VerifyActivity extends AppCompatActivity {
                 .putString(LoginActivity.KEY_USER_ROLE, pendingRole)
                 .putString(LoginActivity.KEY_USER_AVATAR_URL, pendingAvatarUrl)
                 .putInt(LoginActivity.KEY_TWO_FA_ENABLED, pendingTwoFaEnabled)
+                .putBoolean(LoginActivity.KEY_IS_ROOT_MODE, isRootMode)
+                .putString(LoginActivity.KEY_ROOT_TARGET_PORTAL, rootTargetPortal)
                 .putInt(EXTRA_STUDENT_ID, resolvedStudentId)
+                .putInt(EXTRA_TEACHER_ID, resolvedTeacherId)
                 .apply();
 
-        Toast.makeText(this, "Verified: " + pendingUsername + " (" + pendingRole + ")", Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                this,
+                "Verified: " + pendingUsername + (isRootMode ? " [ROOT -> " + rootTargetPortal + "]" : " (" + pendingRole + ")"),
+                Toast.LENGTH_SHORT
+        ).show();
 
-        Intent nextIntent = new Intent(VerifyActivity.this, StuHomeActivity.class);
+        Intent nextIntent = new Intent(VerifyActivity.this, destinationActivity);
         nextIntent.putExtra(LoginActivity.KEY_USER_ID, pendingUserId);
         nextIntent.putExtra(LoginActivity.KEY_USER_USERNAME, pendingUsername);
         nextIntent.putExtra(LoginActivity.KEY_USER_EMAIL, pendingEmail);
         nextIntent.putExtra(LoginActivity.KEY_USER_ROLE, pendingRole);
         nextIntent.putExtra(LoginActivity.KEY_USER_AVATAR_URL, pendingAvatarUrl);
         nextIntent.putExtra(LoginActivity.KEY_TWO_FA_ENABLED, pendingTwoFaEnabled);
+        nextIntent.putExtra(LoginActivity.EXTRA_IS_ROOT_MODE, isRootMode);
+        nextIntent.putExtra(LoginActivity.EXTRA_ROOT_TARGET_PORTAL, rootTargetPortal);
         nextIntent.putExtra(EXTRA_STUDENT_ID, resolvedStudentId);
+        nextIntent.putExtra(EXTRA_TEACHER_ID, resolvedTeacherId);
         startActivity(nextIntent);
         finish();
     }

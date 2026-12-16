@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "teambox_alpha_META.db";
-    public static final int DATABASE_VERSION = 10;
+    public static final int DATABASE_VERSION = 11;
 
     public TeamBoxMetaDBhelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -99,12 +99,15 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "topic TEXT," +
                 "room_type TEXT NOT NULL DEFAULT 'team' CHECK (room_type IN ('team','chat_room'))," +
                 "leader_id INTEGER," +
+                "leader_student_id INTEGER," +
                 "creator_id INTEGER," +
                 "max_members INTEGER DEFAULT 4," +
+                "progress INTEGER NOT NULL DEFAULT 0," +
                 "status TEXT DEFAULT 'Executing' CHECK (status IN ('Recruiting','Waiting_Send','Voting','Executing','Completed','Active'))," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
                 "FOREIGN KEY (creator_id) REFERENCES students(id) ON DELETE SET NULL," +
                 "FOREIGN KEY (leader_id) REFERENCES students(id) ON DELETE SET NULL," +
+                "FOREIGN KEY (leader_student_id) REFERENCES students(id) ON DELETE SET NULL," +
                 "FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE" +
                 ")");
 
@@ -114,6 +117,7 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "project_id INTEGER," +
                 "course_id INTEGER," +
                 "role TEXT DEFAULT 'member' CHECK (role IN ('leader','member'))," +
+                "role_in_group TEXT NOT NULL DEFAULT 'Member'," +
                 "joined_at TEXT DEFAULT CURRENT_TIMESTAMP," +
                 "PRIMARY KEY (group_id, student_id)," +
                 "FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE," +
@@ -242,7 +246,7 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_notif_user_read " +
                 "ON notifications(user_id, is_read)");
 
-        // SQLite 觸發器：校驗學生班別與專案跨班設定，並自動帶入 project_id 與 course_id
+        // SQLite 觸發器：校驗學生班別與專案跨班設定，並自動帶入 project_id、course_id 與 role_in_group
         db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_group_members_validate_insert " +
                 "BEFORE INSERT ON group_members " +
                 "FOR EACH ROW " +
@@ -263,7 +267,8 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "BEGIN " +
                 "  UPDATE group_members " +
                 "  SET project_id = (SELECT project_id FROM groups WHERE id = NEW.group_id), " +
-                "      course_id = (SELECT course_id FROM groups WHERE id = NEW.group_id) " +
+                "      course_id = (SELECT course_id FROM groups WHERE id = NEW.group_id), " +
+                "      role_in_group = CASE WHEN NEW.role = 'leader' THEN 'Leader' ELSE COALESCE(NULLIF(NEW.role_in_group, ''), 'Member') END " +
                 "  WHERE group_id = NEW.group_id AND student_id = NEW.student_id; " +
                 "END");
 
@@ -324,23 +329,23 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "(11, 'Smart Campus Wayfinder Module', 'Indoor routing & QR checkpoint prototype for SE-2B project showcase.', 1, 4, 1, 'Recruiting', '2026-12-10', '2027-03-31', 15, 0, 4), " +
                 "(12, 'DBHelper Transaction Benchmark', 'SQLite & CSV I/W/R/O framework performance evaluation.', 2, 4, 1, 'Completed', '2026-10-01', '2026-11-30', 100, 0, 4)");
 
-        db.execSQL("INSERT OR IGNORE INTO groups (id, project_id, course_id, name, topic, room_type, leader_id, creator_id, max_members, status, created_at) VALUES " +
-                "(5, 2, 1, 'Team 05', 'FYP Main Team Coordination & Sprint Sync', 'team', 1, 1, 4, 'Executing', '2026-11-18 10:00:00'), " +
-                "(33, 10, 2, 'ABC', 'UI/UX Wireframe & Backend API Discussion', 'chat_room', 2, 2, 4, 'Executing', '2026-12-01 11:00:00'), " +
-                "(34, 11, 1, 'Wayfinder Squad', 'Recruiting teammates for indoor map & beacon module', 'team', 2, 2, 4, 'Recruiting', '2026-12-10 09:00:00'), " +
-                "(35, 12, 2, 'DB Benchmark Pair', 'Completed SQLite & CSV benchmark report', 'team', 2, 2, 4, 'Completed', '2026-10-01 10:00:00'), " +
-                "(36, 2, 1, 'Team 06', 'Backup testing group for student_id = 5', 'team', 5, 5, 4, 'Executing', '2026-12-12 10:00:00')");
+        db.execSQL("INSERT OR IGNORE INTO groups (id, project_id, course_id, name, topic, room_type, leader_id, leader_student_id, creator_id, max_members, progress, status, created_at) VALUES " +
+                "(5, 2, 1, 'Team 05', 'FYP Main Team Coordination & Sprint Sync', 'team', 1, 1, 1, 4, 55, 'Active', '2026-11-18 10:00:00'), " +
+                "(33, 10, 2, 'ABC', 'UI/UX Wireframe & Backend API Discussion', 'chat_room', 2, 2, 2, 4, 75, 'Active', '2026-12-01 11:00:00'), " +
+                "(34, 11, 1, 'Wayfinder Squad', 'Recruiting teammates for indoor map & beacon module', 'team', 2, 2, 2, 4, 15, 'Recruiting', '2026-12-10 09:00:00'), " +
+                "(35, 12, 2, 'DB Benchmark Pair', 'Completed SQLite & CSV benchmark report', 'team', 2, 2, 2, 4, 100, 'Completed', '2026-10-01 10:00:00'), " +
+                "(36, 2, 1, 'Team 06', 'Backup testing group for student_id = 5', 'team', 5, 5, 5, 4, 30, 'Recruiting', '2026-12-12 10:00:00')");
 
-        db.execSQL("INSERT OR IGNORE INTO group_members (group_id, student_id, project_id, course_id, role, joined_at) VALUES " +
-                "(5, 1, 2, 1, 'leader', '2026-11-18 10:00:00'), " +
-                "(5, 2, 2, 1, 'member', '2026-11-18 10:05:00'), " +
-                "(5, 3, 2, 1, 'member', '2026-11-18 10:10:00'), " +
-                "(5, 4, 2, 1, 'member', '2026-11-18 10:15:00'), " +
-                "(33, 2, 10, 2, 'leader', '2026-12-01 11:00:00'), " +
-                "(33, 1, 10, 2, 'member', '2026-12-01 11:05:00'), " +
-                "(34, 2, 11, 1, 'leader', '2026-12-10 09:00:00'), " +
-                "(35, 2, 12, 2, 'leader', '2026-10-01 10:00:00'), " +
-                "(36, 5, 2, 1, 'leader', '2026-12-12 10:00:00')");
+        db.execSQL("INSERT OR IGNORE INTO group_members (group_id, student_id, project_id, course_id, role, role_in_group, joined_at) VALUES " +
+                "(5, 1, 2, 1, 'leader', 'Leader', '2026-11-18 10:00:00'), " +
+                "(5, 2, 2, 1, 'member', 'Member', '2026-11-18 10:05:00'), " +
+                "(5, 3, 2, 1, 'member', 'Member', '2026-11-18 10:10:00'), " +
+                "(5, 4, 2, 1, 'member', 'Member', '2026-11-18 10:15:00'), " +
+                "(33, 2, 10, 2, 'leader', 'Leader', '2026-12-01 11:00:00'), " +
+                "(33, 1, 10, 2, 'member', 'Member', '2026-12-01 11:05:00'), " +
+                "(34, 2, 11, 1, 'leader', 'Leader', '2026-12-10 09:00:00'), " +
+                "(35, 2, 12, 2, 'leader', 'Leader', '2026-10-01 10:00:00'), " +
+                "(36, 5, 2, 1, 'leader', 'Leader', '2026-12-12 10:00:00')");
 
         db.execSQL("INSERT OR IGNORE INTO tasks (id, project_id, group_id, assigned_student_id, title, description, priority, status, due_date) VALUES " +
                 "(1, 2, 5, 2, 'Design TeamBox SQLite & PHP schema', 'Normalize users, students, projects, groups, tasks and chat tables.', 'High', 'Completed', '2026-11-20'), " +
@@ -380,8 +385,10 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "(5, 10, 33, 'M1: Prototype & API Wireframe Review', 'Finish wireframe flow and backend API contract for ABC prototype.', '2026-12-10', 75, 'In Progress', 1)");
 
         db.execSQL("INSERT OR IGNORE INTO notifications (id, user_id, title, body, target_type, target_id, is_read, created_at) VALUES " +
-                "(1, 7, 'New File Uploaded', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf in Team 05.', 'file', 2, 0, '2026-12-07 10:12'), " +
-                "(2, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00')");
+                "(1, 1, 'Pending File Review', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf for review.', 'file', 2, 0, '2026-12-07 10:15'), " +
+                "(2, 1, 'Team Recruiting Update', 'Team 06 is recruiting additional members under FYP.', 'group', 36, 0, '2026-12-07 11:30'), " +
+                "(3, 7, 'New File Uploaded', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf in Team 05.', 'file', 2, 0, '2026-12-07 10:12'), " +
+                "(4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00')");
     }
 
     public boolean verifyUserLogin(String uidOrEmail, String password) {
@@ -418,6 +425,10 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
     }
 
     public long insertGroup(int projectId, Integer courseId, String name, String topic, String roomType, Integer leaderId, Integer creatorId, int maxMembers, String status) {
+        return insertGroup(projectId, courseId, name, topic, roomType, leaderId, creatorId, maxMembers, 0, status);
+    }
+
+    public long insertGroup(int projectId, Integer courseId, String name, String topic, String roomType, Integer leaderId, Integer creatorId, int maxMembers, int progress, String status) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("project_id", projectId);
@@ -431,11 +442,13 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         values.put("room_type", roomType != null ? roomType : "team");
         if (leaderId != null && leaderId > 0) {
             values.put("leader_id", leaderId);
+            values.put("leader_student_id", leaderId);
         }
         if (creatorId != null && creatorId > 0) {
             values.put("creator_id", creatorId);
         }
         values.put("max_members", maxMembers > 0 ? maxMembers : 4);
+        values.put("progress", Math.max(0, Math.min(100, progress)));
         values.put("status", status != null ? status : "Executing");
         return db.insert("groups", null, values);
     }
@@ -446,6 +459,7 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         values.put("group_id", groupId);
         values.put("student_id", studentId);
         values.put("role", role);
+        values.put("role_in_group", "leader".equalsIgnoreCase(role) ? "Leader" : "Member");
         return db.insertOrThrow("group_members", null, values);
     }
 

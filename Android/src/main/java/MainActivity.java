@@ -35,7 +35,6 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        // Initialize and upgrade local SQLite Meta DB (v6 schema + expanded seed data)
         initMetaDatabase();
 
         Button btnEnter = findViewById(R.id.button);
