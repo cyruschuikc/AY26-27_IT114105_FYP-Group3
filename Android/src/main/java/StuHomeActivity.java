@@ -97,7 +97,9 @@ public class StuHomeActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         if (METAdbHelper != null) {
+            resolveStudentIdByUserId(currentUserId);
             bindUnreadNotifications();
+            loadStudentProjects();
             bindDashboardStats(selectedProjectId);
         }
     }
@@ -134,7 +136,13 @@ public class StuHomeActivity extends AppCompatActivity {
                 @Override
                 public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                     if (position >= 0 && position < projectList.size()) {
-                        bindProjectSummary(projectList.get(position));
+                        ProjectSummary chosen = projectList.get(position);
+                        selectedProjectId = chosen.id;
+                        getSharedPreferences(LoginActivity.PREF_NAME, MODE_PRIVATE)
+                                .edit()
+                                .putInt(EXTRA_PROJECT_ID, selectedProjectId)
+                                .apply();
+                        bindProjectSummary(chosen);
                     }
                 }
 
@@ -203,6 +211,10 @@ public class StuHomeActivity extends AppCompatActivity {
         currentTwoFaEnabled = intent.getIntExtra(
                 LoginActivity.KEY_TWO_FA_ENABLED,
                 prefs.getInt(LoginActivity.KEY_TWO_FA_ENABLED, 1)
+        );
+        selectedProjectId = intent.getIntExtra(
+                EXTRA_PROJECT_ID,
+                prefs.getInt(EXTRA_PROJECT_ID, -1)
         );
 
         currentUsername = intent.getStringExtra(LoginActivity.KEY_USER_USERNAME);
@@ -305,6 +317,17 @@ public class StuHomeActivity extends AppCompatActivity {
                 String semester = cursor.getString(cursor.getColumnIndexOrThrow("semester"));
                 projectList.add(new ProjectSummary(id, name, progress, status, semester));
             }
+        } catch (Exception ignored) {
+        }
+
+        int targetIndex = 0;
+        if (!projectList.isEmpty() && selectedProjectId >= 0) {
+            for (int i = 0; i < projectList.size(); i++) {
+                if (projectList.get(i).id == selectedProjectId) {
+                    targetIndex = i;
+                    break;
+                }
+            }
         }
 
         if (spProjects != null) {
@@ -323,11 +346,13 @@ public class StuHomeActivity extends AppCompatActivity {
             );
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             spProjects.setAdapter(adapter);
+            if (!projectList.isEmpty()) {
+                spProjects.setSelection(targetIndex, false);
+            }
         }
 
         if (!projectList.isEmpty()) {
-            selectedProjectId = projectList.get(0).id;
-            bindProjectSummary(projectList.get(0));
+            bindProjectSummary(projectList.get(targetIndex));
         } else {
             selectedProjectId = -1;
             if (tvProgress != null) tvProgress.setText("0.00%");
@@ -377,7 +402,6 @@ public class StuHomeActivity extends AppCompatActivity {
                     }
                 }
             } catch (Exception ignored) {
-                // Keep default 0 counts
             }
 
             boolean loadedFromFiles = false;
@@ -396,7 +420,6 @@ public class StuHomeActivity extends AppCompatActivity {
                     }
                 }
             } catch (Exception ignored) {
-                // Fallback to project_files if needed
             }
 
             if (!loadedFromFiles) {
@@ -414,7 +437,6 @@ public class StuHomeActivity extends AppCompatActivity {
                         }
                     }
                 } catch (Exception ignored) {
-                    // Keep default 0 counts
                 }
             }
         }
