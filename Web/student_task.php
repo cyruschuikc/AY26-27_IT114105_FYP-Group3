@@ -2140,19 +2140,405 @@ if (!function_exists('timeAgo')) {
             .logout-icon-link { width: 40px; height: 40px; }
             .logout-icon-link img { width: 34px; height: 34px; }
         }
+        /* Teacher-style student dashboard shell */
+        body { background: #f0f1f3; color: #2c2f36; }
+        .teacher-style-sidebar {
+            position: fixed; top: 0; left: 0; bottom: 0; width: 220px;
+            background: #16181d; color: white; z-index: 90;
+            display: flex; flex-direction: column; overflow-y: auto; padding: 20px 0;
+        }
+        .teacher-style-sidebar .sidebar-user {
+            display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+            margin: 0 10px 18px; border-radius: 9px;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            display: flex; align-items: center; justify-content: center;
+            flex: 0 0 44px; height: 44px; border-radius: 50%;
+            background: #dce5f2; color: #243449; font-weight: bold;
+        }
+        .teacher-style-sidebar .sidebar-user-info { min-width: 0; }
+        .teacher-style-sidebar .sidebar-user-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+        .teacher-style-sidebar .sidebar-user-info span { display: block; color: #8b8f98; font-size: 12px; margin-top: 4px; }
+        .teacher-style-sidebar .sidebar-menu {
+            display: flex; flex-direction: column; border-top: 1px solid #23272f; padding-top: 10px;
+        }
+        .teacher-style-sidebar .sidebar-menu a {
+            display: block; margin: 2px 10px; padding: 12px 16px; border-radius: 8px;
+            color: #aeb4bf; font-size: 14px; text-decoration: none;
+        }
+        .teacher-style-sidebar .sidebar-menu a:hover { background: #1f232b; color: white; }
+        .teacher-style-sidebar .sidebar-menu a.active { background: #2a2f3a; color: white; font-weight: bold; }
+        .teacher-style-sidebar .sidebar-footer { margin-top: auto; padding: 16px 24px; border-top: 1px solid #23272f; }
+        .teacher-style-sidebar .sidebar-footer a { color: #e4a1a1; text-decoration: none; font-size: 14px; }
+        .student-teacher-topbar {
+            position: relative; margin-left: 220px; height: 78px; padding: 0 35px;
+            display: flex; align-items: center; justify-content: center;
+            background: white; border-bottom: 1px solid #e5e7eb;
+        }
+        .topbar-brand { display: flex; align-items: center; gap: 9px; font-size: 22px; }
+        .topbar-brand img { width: 46px; height: 46px; object-fit: contain; background: #111; border-radius: 8px; }
+        .topbar-actions { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; }
+        .topbar-actions .calendar-page-link, .topbar-actions .bell-wrap, .topbar-actions .logout-icon-link {
+            position: relative; top: auto; right: auto; transform: none; flex-shrink: 0;
+        }
+        .topbar-actions .calendar-page-link:hover { transform: none; background: #eef0f3; }
+        .topbar-actions .bell-link:hover, .topbar-actions .logout-icon-link:hover { background: #eef0f3; }
+        .topbar-actions .bell-preview { right: 0; z-index: 200; }
+        .topbar-actions .logout-icon-link img { width: 34px; height: 34px; }
+        .sidebar-toggle { position: absolute; left: 24px; border: 1px solid #dce1e7; border-radius: 8px; background: white; padding: 8px 12px; cursor: pointer; font-size: 19px; }
+        .sidebar-backdrop { display: none; }
+        .main-content { margin: 36px auto 40px 220px; padding: 0 38px; width: calc(100% - 220px); max-width: none; }
+        .main-content > * { max-width: 1250px; margin-left: auto; margin-right: auto; }
+        .welcome-section, .dashboard-card, .content-box, .announcement-section { border: 1px solid #e6e8eb; box-shadow: none; }
+        @media (max-width: 900px) {
+            .teacher-style-sidebar { transform: translateX(-100%); transition: transform .2s; }
+            body.sidebar-open .teacher-style-sidebar { transform: translateX(0); }
+            .student-teacher-topbar { margin-left: 0; }
+            .main-content { width: 100%; margin-left: 0; padding: 0 24px; }
+            body.sidebar-open .sidebar-backdrop { display: block; position: fixed; inset: 0; background: #0007; z-index: 80; }
+        }
+        @media (min-width: 901px) {
+            body.sidebar-collapsed .teacher-style-sidebar { transform: translateX(-100%); }
+            body.sidebar-collapsed .student-teacher-topbar { margin-left: 0; }
+            body.sidebar-collapsed .main-content { margin-left: 0; width: 100%; }
+        }
+        @media (max-width: 600px) {
+            .topbar-brand { font-size: 17px; }
+            .topbar-brand img { width: 32px; height: 32px; }
+            .topbar-actions { right: 8px; gap: 2px; }
+            .topbar-actions .calendar-page-link, .topbar-actions .bell-link, .topbar-actions .logout-icon-link { width: 32px; height: 34px; padding: 4px; }
+            .topbar-actions .calendar-page-link img, .topbar-actions .bell-link img { width: 23px; height: 23px; }
+            .topbar-actions .logout-icon-link img { width: 28px; height: 28px; }
+            .sidebar-toggle { left: 8px; padding: 6px 9px; }
+            .main-content { padding: 0 14px; }
+        }
+
+        /* Black navigation, white TeamBox wordmark, initials avatar and bottom logout */
+        .teacher-style-sidebar { background: #000; }
+        .student-teacher-topbar { background: #000; border-bottom: 1px solid #282828; }
+        .topbar-brand strong { color: #fff; }
+        .topbar-brand img { background: #000; }
+        .teacher-style-sidebar .sidebar-user {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 14px 10px 22px;
+            margin: 0 10px 12px;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            width: 62px;
+            height: 62px;
+            flex: 0 0 62px;
+            border-radius: 50%;
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: .4px;
+        }
+        .teacher-style-sidebar .sidebar-user-info strong { color: #fff; }
+        .teacher-style-sidebar .sidebar-user-info span { color: #bfc4ce; }
+        .teacher-style-sidebar .sidebar-footer { margin-top: auto; }
+        .teacher-style-sidebar .sidebar-logout {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 0;
+            font-weight: 600;
+        }
+        .teacher-style-sidebar .sidebar-logout img {
+            width: 34px;
+            height: 34px;
+            object-fit: contain;
+        }
+        .teacher-style-sidebar .sidebar-logout:hover { color: #ffb2b2; }
+        .student-teacher-topbar .sidebar-toggle {
+            color: #fff;
+            background: #161616;
+            border-color: #4a4a4a;
+        }
+        .student-teacher-topbar .sidebar-toggle:hover { background: #292929; }
+        .topbar-actions .calendar-page-link:hover,
+        .topbar-actions .bell-link:hover { background: #252525; }
+        @media(max-width:600px) {
+            .teacher-style-sidebar .sidebar-avatar {
+                width: 54px;
+                height: 54px;
+                flex-basis: 54px;
+                font-size: 20px;
+            }
+        }
+
+        /* Keep student identity and logout fixed while only menu links scroll. */
+        .teacher-style-sidebar {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            padding: 0;
+        }
+        .teacher-style-sidebar .sidebar-user {
+            flex: 0 0 auto;
+            margin: 0;
+            padding: 24px 12px 18px;
+            background: #000;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-menu {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            padding: 12px 0;
+            scrollbar-width: thin;
+            scrollbar-color: #555 #000;
+        }
+        .teacher-style-sidebar .sidebar-footer {
+            flex: 0 0 auto;
+            margin: 0;
+            padding: 12px 24px;
+            background: #000;
+            border-top: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-logout {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+        }
+        .teacher-style-sidebar .sidebar-logout img {
+            width: 40px;
+            height: 40px;
+            object-fit: contain;
+        }
+        /* Keep TeamBox wordmark in its original top-center position. */
+        .student-teacher-topbar .topbar-brand {
+            position: static;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Additional logout icon beside notification bell, rightmost in header. */
+        .topbar-actions .topbar-logout {
+            position: relative;
+            top: auto;
+            right: auto;
+            transform: none;
+            flex: 0 0 48px;
+            width: 48px;
+            height: 48px;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+        .topbar-actions .topbar-logout img {
+            width: 40px;
+            height: 40px;
+            max-width: none;
+            object-fit: contain;
+        }
+        .topbar-actions .topbar-logout:hover { background: #252525; }
+        @media(max-width:600px) {
+            .topbar-actions .topbar-logout { flex-basis: 34px; width: 34px; height: 34px; padding: 2px; }
+            .topbar-actions .topbar-logout img { width: 30px; height: 30px; }
+        }
+
+        /* Align sidebar identity and TeamBox branding on one horizontal header line. */
+        :root { --student-header-height: 84px; }
+        .student-teacher-topbar {
+            height: var(--student-header-height);
+            min-height: var(--student-header-height);
+        }
+        .teacher-style-sidebar .sidebar-user,
+        .teacher-style-sidebar a.sidebar-user {
+            height: var(--student-header-height);
+            min-height: var(--student-header-height);
+            flex: 0 0 var(--student-header-height);
+            padding: 0 15px;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            width: 48px;
+            height: 48px;
+            flex: 0 0 48px;
+            font-size: 19px;
+        }
+        .teacher-style-sidebar .sidebar-user-info strong { font-size: 15px; }
+        .teacher-style-sidebar .sidebar-user-info span { font-size: 12px; }
+        .student-teacher-topbar .topbar-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 24px;
+            line-height: 1;
+        }
+        .student-teacher-topbar .topbar-brand img {
+            width: 46px;
+            height: 46px;
+        }
+        @media (max-width: 600px) {
+            :root { --student-header-height: 76px; }
+            .teacher-style-sidebar .sidebar-avatar {
+                width: 48px;
+                height: 48px;
+                flex-basis: 48px;
+                font-size: 18px;
+            }
+            .student-teacher-topbar .topbar-brand {
+                font-size: 20px;
+                gap: 7px;
+            }
+            .student-teacher-topbar .topbar-brand img {
+                width: 40px;
+                height: 40px;
+            }
+        }
+
+        /* Click student name or initials to open Profile. */
+        .teacher-style-sidebar a.sidebar-user {
+            color: inherit;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .teacher-style-sidebar a.sidebar-user:hover {
+            background: #151515;
+        }
+        .teacher-style-sidebar a.sidebar-user:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: -3px;
+        }
+
+
+        /* Keep index sidebar single-column; avoid inherited horizontal navigation rules. */
+        .teacher-style-sidebar nav.sidebar-menu { display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; justify-content:flex-start; gap:0; width:100%; flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:12px 0; }
+        .teacher-style-sidebar nav.sidebar-menu > a { display:block; flex:0 0 auto; margin:2px 10px; padding:12px 16px; border:0; border-radius:8px; text-align:left; white-space:nowrap; font-size:14px; color:#aeb4bf; }
+        .teacher-style-sidebar nav.sidebar-menu > a.active { background:#2a2f3a; color:white; font-weight:bold; }
+        .teacher-style-sidebar .sidebar-user { color:white; }
+        .teacher-style-sidebar .sidebar-footer { flex:0 0 auto; }
+        /* The original content uses .main-content. Offset it to the right of the sidebar. */
+        main.main-content { width:calc(100% - 220px); max-width:none; margin:32px 0 40px 220px; padding:0 38px; }
+        main.main-content > * { max-width:1250px; margin-left:auto; margin-right:auto; }
+        @media(max-width:900px) { main.main-content { width:100%; margin-left:0; padding:0 24px; } }
+        @media(max-width:600px) { main.main-content { padding:0 14px; } }
+
+        /* Fix header icon sizing and preserve one-column sidebar. */
+        .teacher-style-sidebar nav.sidebar-menu {flex-direction:column;flex-wrap:nowrap;gap:0;overflow-x:hidden;}
+        .student-teacher-topbar .topbar-actions > .calendar-page-link img,.student-teacher-topbar .topbar-actions .bell-link img{width:28px;height:28px;max-width:28px;max-height:28px;object-fit:contain;}
+        .student-teacher-topbar .topbar-actions > .topbar-logout img{width:40px;height:40px;max-width:40px;max-height:40px;object-fit:contain;}
+        @media(max-width:600px){.student-teacher-topbar .topbar-actions > .calendar-page-link img,.student-teacher-topbar .topbar-actions .bell-link img{width:23px;height:23px;max-width:23px;max-height:23px;}.student-teacher-topbar .topbar-actions > .topbar-logout img{width:30px;height:30px;max-width:30px;max-height:30px;}}
+
+        /* Consistent Index header: calendar, notification bell, logout in one row. */
+        .student-teacher-topbar .topbar-actions {
+            position:absolute; right:28px; top:50%; left:auto;
+            transform:translateY(-50%); display:flex; flex-direction:row;
+            flex-wrap:nowrap; align-items:center; justify-content:flex-end; gap:10px;
+            z-index:150;
+        }
+        .student-teacher-topbar .topbar-actions > .calendar-page-link,
+        .student-teacher-topbar .topbar-actions > .bell-wrap,
+        .student-teacher-topbar .topbar-actions > .topbar-logout {
+            position:relative; top:auto; right:auto; bottom:auto; left:auto;
+            transform:none; flex:0 0 44px; width:44px; height:44px;
+            margin:0; padding:0; display:flex; align-items:center;
+            justify-content:center; background:transparent; border-radius:50%;
+        }
+        .student-teacher-topbar .topbar-actions .bell-link {
+            position:relative; top:auto; right:auto; transform:none;
+            display:flex; align-items:center; justify-content:center;
+            width:44px; height:44px; padding:0; margin:0;
+        }
+        .student-teacher-topbar .topbar-actions > .calendar-page-link img,
+        .student-teacher-topbar .topbar-actions .bell-link img {
+            display:block; width:28px; height:28px; max-width:28px; max-height:28px;
+            object-fit:contain; border:0; border-radius:0; background:transparent;
+        }
+        .student-teacher-topbar .topbar-actions > .topbar-logout img {
+            display:block; width:40px; height:40px; max-width:40px; max-height:40px;
+            object-fit:contain; border:0; border-radius:0; background:transparent;
+        }
+        .student-teacher-topbar .topbar-actions .bell-badge {position:absolute;top:1px;right:1px;}
+        .student-teacher-topbar .topbar-actions .bell-preview {
+            position:absolute; top:calc(100% + 8px); right:0; left:auto;
+            transform:translateY(-6px); width:340px; max-width:calc(100vw - 20px);
+            height:auto; max-height:420px; z-index:300;
+        }
+        .student-teacher-topbar .topbar-actions .bell-wrap:hover .bell-preview,
+        .student-teacher-topbar .topbar-actions .bell-wrap:focus-within .bell-preview {
+            opacity:1; visibility:visible; transform:translateY(0);
+        }
+        @media(max-width:600px){
+            .student-teacher-topbar .topbar-actions{right:8px;gap:2px;}
+            .student-teacher-topbar .topbar-actions > .calendar-page-link,
+            .student-teacher-topbar .topbar-actions > .bell-wrap,
+            .student-teacher-topbar .topbar-actions > .topbar-logout,
+            .student-teacher-topbar .topbar-actions .bell-link{width:34px;height:34px;flex-basis:34px;}
+            .student-teacher-topbar .topbar-actions > .calendar-page-link img,
+            .student-teacher-topbar .topbar-actions .bell-link img{width:23px;height:23px;max-width:23px;max-height:23px;}
+            .student-teacher-topbar .topbar-actions > .topbar-logout img{width:30px;height:30px;max-width:30px;max-height:30px;}
+            .student-teacher-topbar .topbar-actions .bell-preview{right:-38px;max-width:calc(100vw - 16px);}
+        }
     </style>
 </head>
 
 <body>
 
-<nav class="navbar">
-    <div class="navbar-top">
-        <div class="logo-area">
-            <img src="TeamBox_logo_black.png" alt="TeamBox Logo">
-            <span>TeamBox</span>
+<aside class="teacher-style-sidebar" aria-label="Student navigation">
+    <a href="student_profile.php" class="sidebar-user" title="View My Profile" aria-label="View My Profile">
+        <div class="sidebar-avatar" aria-label="Student initials">
+            <?php
+            $nameParts = preg_split('/\s+/', trim($studentName));
+            $firstInitial = strtoupper(substr($nameParts[0], 0, 1));
+            $lastInitial = count($nameParts) > 1
+                    ? strtoupper(substr($nameParts[count($nameParts) - 1], 0, 1))
+                    : '';
+            echo htmlspecialchars($firstInitial . $lastInitial, ENT_QUOTES, 'UTF-8');
+            ?>
         </div>
-
-        <a href="student_calendar.php" class="calendar-link" title="Calendar" aria-label="Calendar">
+        <div class="sidebar-user-info">
+            <strong><?php echo htmlspecialchars($studentName); ?></strong>
+            <span>Student</span>
+        </div>
+    </a>
+    <nav class="sidebar-menu">
+        <a href="student_index.php">Dashboard</a>
+        <a href="student_courses.php">Courses</a>
+        <a href="student_create_group.php">Create Group</a>
+        <a href="my_team.php">My Team</a>
+        <a class="active" href="student_task.php">Tasks</a>
+        <a href="student_files.php">Files</a>
+        <a href="student_tools.php">Tools</a>
+        <a href="student_wiki.php">Notes</a>
+        <a href="student_chat.php">Group Chat</a>
+        <a href="student_weekly_goals.php">Group Weekly Goals</a>
+        <a href="student_contribution.php">Contribution</a>
+        <a href="student_assessments.php">Assessments</a>
+        <a href="student_profile.php">Profile</a>
+    </nav>
+    <div class="sidebar-footer">
+        <a href="logout.php" class="sidebar-logout" title="Log Out">
+            <img src="logout.png" alt="" aria-hidden="true">
+            <span>Log Out</span>
+        </a>
+    </div>
+</aside>
+<div class="student-teacher-topbar">
+    <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    <div class="topbar-brand"><img src="TeamBox_logo_black.png" alt="TeamBox Logo"><strong>TeamBox</strong></div>
+    <div class="topbar-actions">
+        <a href="student_calendar.php" class="calendar-page-link" title="Calendar" aria-label="Open calendar page">
             <img src="cal_logo.png" alt="Calendar">
         </a>
         <div class="bell-wrap">
@@ -2187,27 +2573,15 @@ if (!function_exists('timeAgo')) {
                 </div>
             <?php endif; ?>
         </div>
-        <a href="logout.php" class="logout-icon-link" title="Log Out" aria-label="Log Out">
+
+        <a href="logout.php" class="logout-icon-link topbar-logout" title="Log Out" aria-label="Log Out">
             <img src="logout.png" alt="Log Out">
         </a>
     </div>
+</div>
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-    <div class="function-menu">
-        <a href="student_index.php" class="nav-link">Dashboard</a>
-        <a href="student_courses.php" class="nav-link">Courses</a>
-        <a href="student_create_group.php" class="nav-link">Create Group</a>
-        <a href="my_team.php" class="nav-link">My Team</a>
-        <a href="student_task.php" class="nav-link active">Tasks</a>
-        <a href="student_files.php" class="nav-link">Files</a>
-        <a href="student_tools.php" class="nav-link">Tools</a>
-        <a href="student_wiki.php" class="nav-link">Notes</a>
-        <a href="student_chat.php" class="nav-link">Group Chat</a>
-        <a href="student_contribution.php" class="nav-link">Contribution</a>
-        <a href="student_assessments.php" class="nav-link">Assessments</a>
-        <a href="student_profile.php" class="nav-link">Profile</a>
 
-    </div>
-</nav>
 
 <main class="main-content">
 
@@ -2856,6 +3230,28 @@ if (!function_exists('timeAgo')) {
         modal.addEventListener('click',function(e){if(e.target===modal)closeModal();});
         form.addEventListener('submit',function(e){var checked=form.querySelectorAll('input[name="completedTaskIDs[]"]:checked');if(!checked.length){e.preventDefault();alert('Please tick at least one completed task that has files.');}});
         document.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal.classList.contains('open'))closeModal();});
+    })();
+</script>
+<script>
+    (function () {
+        var toggle = document.getElementById('sidebarToggle');
+        var backdrop = document.getElementById('sidebarBackdrop');
+        function closeMenu() {
+            document.body.classList.remove('sidebar-open');
+            toggle.setAttribute('aria-expanded', 'false');
+        }
+        toggle.addEventListener('click', function () {
+            if (window.innerWidth <= 900) {
+                var open = document.body.classList.toggle('sidebar-open');
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            } else {
+                document.body.classList.toggle('sidebar-collapsed');
+            }
+        });
+        backdrop.addEventListener('click', closeMenu);
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeMenu();
+        });
     })();
 </script>
 </body>
