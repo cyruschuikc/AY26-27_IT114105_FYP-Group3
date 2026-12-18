@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- 主機: 127.0.0.1
--- 產生時間： 2026-12-15 09:36:46
+-- 產生時間： 2026-12-18 09:05:34
 -- 伺服器版本: 10.1.30-MariaDB
 -- PHP 版本： 5.6.33
 
@@ -192,7 +192,8 @@ INSERT INTO `activities` (`id`, `project_id`, `group_id`, `actor_id`, `action`, 
 (315, 10, 33, 6, 'created', 'created free-claim task \"hj\"', '2026-11-28 04:26:45'),
 (316, 10, 33, 6, 'uploaded', 'uploaded 下載防重複 SQL.sql to task \"hj\"', '2026-11-28 05:22:17'),
 (317, 10, 33, 6, 'deleted', 'deleted task file \"下載防重複 SQL.sql\"', '2026-11-28 05:22:22'),
-(318, 10, 33, 6, 'uploaded', 'uploaded Lab9_Recommender Systems.doc to task \"hj\"', '2026-11-28 05:22:33');
+(318, 10, 33, 6, 'uploaded', 'uploaded Lab9_Recommender Systems.doc to task \"hj\"', '2026-11-28 05:22:33'),
+(319, 10, 33, 6, 'assigned', 'automatically assigned free task \"hj\" to CHAN Ho Yin 48 hours before deadline', '2026-12-16 15:12:33');
 
 -- --------------------------------------------------------
 
@@ -1018,6 +1019,33 @@ INSERT INTO `group_requests` (`id`, `group_name`, `project_id`, `submitted_by`, 
 -- --------------------------------------------------------
 
 --
+-- 資料表結構 `group_weekly_goals`
+--
+
+CREATE TABLE `group_weekly_goals` (
+  `id` int(11) NOT NULL,
+  `group_id` int(11) NOT NULL,
+  `week_start` date NOT NULL,
+  `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `notes` text COLLATE utf8mb4_unicode_ci,
+  `created_by` int(11) NOT NULL,
+  `is_completed` tinyint(1) NOT NULL DEFAULT '0',
+  `completed_by` int(11) DEFAULT NULL,
+  `completed_at` datetime DEFAULT NULL,
+  `source_goal_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- 資料表的匯出資料 `group_weekly_goals`
+--
+
+INSERT INTO `group_weekly_goals` (`id`, `group_id`, `week_start`, `title`, `notes`, `created_by`, `is_completed`, `completed_by`, `completed_at`, `source_goal_id`, `created_at`) VALUES
+(2, 33, '2026-12-14', 'DB', '', 1, 0, NULL, NULL, NULL, '2026-12-17 17:20:13');
+
+-- --------------------------------------------------------
+
+--
 -- 資料表結構 `invitations`
 --
 
@@ -1180,7 +1208,7 @@ CREATE TABLE `milestone_submissions` (
 --
 
 INSERT INTO `milestone_submissions` (`id`, `milestone_id`, `project_id`, `group_id`, `submitted_by`, `status`, `submitted_at`, `created_at`, `updated_at`) VALUES
-(1, 98, 10, 33, NULL, 'Draft', NULL, '2026-11-28 04:45:20', '2026-11-28 04:45:20');
+(1, 98, 10, 33, NULL, 'Auto_Submitted', '2026-12-17 00:20:26', '2026-11-28 04:45:20', '2026-12-16 16:20:26');
 
 -- --------------------------------------------------------
 
@@ -1258,7 +1286,8 @@ INSERT INTO `notifications` (`id`, `user_id`, `type`, `title`, `message`, `link`
 (145, 8, 'task', 'Task Needs Groupmate Confirmation', 'CHAN Ho Yin submitted \"hj\". Any one groupmate can confirm it.', 'student_task.php?group_id=33', 0, '2026-11-28 05:22:39'),
 (146, 9, 'task', 'Task Needs Groupmate Confirmation', 'CHAN Ho Yin submitted \"hj\". Any one groupmate can confirm it.', 'student_task.php?group_id=33', 0, '2026-11-28 05:22:39'),
 (147, 6, 'task', 'Task Confirmed', 'Your task \"h\" has been confirmed. +10 contribution points.', 'student_task.php?group_id=33', 1, '2026-11-28 05:23:14'),
-(148, 6, 'task', 'Task Confirmed', 'Your task \"hj\" has been confirmed. +10 contribution points.', 'student_task.php?group_id=33', 1, '2026-11-28 05:23:21');
+(148, 6, 'task', 'Task Confirmed', 'Your task \"hj\" has been confirmed. +10 contribution points.', 'student_task.php?group_id=33', 1, '2026-11-28 05:23:21'),
+(149, 6, 'task', 'Free Task Automatically Assigned', 'The free task \"hj\" was still unclaimed 48 hours before its deadline, so it was assigned to you because you had the fewest active tasks.', 'student_task.php?group_id=33', 1, '2026-12-16 15:12:33');
 
 -- --------------------------------------------------------
 
@@ -1720,7 +1749,7 @@ INSERT INTO `tasks` (`id`, `project_id`, `group_id`, `title`, `description`, `as
 (145, 10, 33, 'h', 'cvfg', 1, 6, 'Completed', 'Medium', '2026-11-19', '01:10:00', '2026-11-28 13:23:14', '2026-11-27 17:17:05'),
 (146, 10, 33, 'hj', 'yyyy', 2, 6, 'Pending', 'Medium', '2026-12-09', '00:00:00', NULL, '2026-11-27 17:19:28'),
 (147, 10, 33, 'hj', 'hhhh', 1, 6, 'Completed', 'Medium', '2026-12-18', '00:00:00', '2026-11-28 13:23:21', '2026-11-28 04:26:36'),
-(148, 10, 33, 'hj', 'hhhh', NULL, 6, 'Pending', 'Medium', '2026-12-18', '00:00:00', NULL, '2026-11-28 04:26:45');
+(148, 10, 33, 'hj', 'hhhh', 1, 6, 'Pending', 'Medium', '2026-12-18', '00:00:00', NULL, '2026-11-28 04:26:45');
 
 -- --------------------------------------------------------
 
@@ -2012,7 +2041,7 @@ INSERT INTO `users` (`id`, `username`, `email`, `password_hash`, `role`, `last_a
 (3, 'Prof. Rebecca Lam', 'rebeccalam@vtc.edu.hk', '12345', 'teacher', NULL, '2026-10-07 11:11:58'),
 (4, 'Dr. Vincent Ng', 'vincentng@vtc.edu.hk', '12345', 'teacher', NULL, '2026-10-07 11:11:58'),
 (5, 'Ms. Karen Tsang', 'karentsang@vtc.edu.hk', '12345', 'teacher', '2026-10-20 15:08:34', '2026-10-07 11:11:58'),
-(6, 'CHAN Ho Yin', '260222111@stu.vtc.edu.hk', '12345', 'student', '2026-12-13 01:31:22', '2026-10-07 11:11:58'),
+(6, 'CHAN Ho Yin', '260222111@stu.vtc.edu.hk', '12345', 'student', '2026-12-18 01:35:47', '2026-10-07 11:11:58'),
 (7, 'CHUI Ka Chun', '260222112@stu.vtc.edu.hk', '12345', 'student', '2026-11-28 13:23:02', '2026-10-07 11:11:58'),
 (8, 'LAI Ka-Yu Savio', '260222113@stu.vtc.edu.hk', '12345', 'student', '2026-11-14 22:44:21', '2026-10-07 11:11:58'),
 (9, 'MIAO Tung', '260222114@stu.vtc.edu.hk', '12345', 'student', '2026-11-14 22:44:03', '2026-10-07 11:11:58'),
@@ -2399,6 +2428,15 @@ ALTER TABLE `group_requests`
   ADD KEY `reviewed_by` (`reviewed_by`);
 
 --
+-- 資料表索引 `group_weekly_goals`
+--
+ALTER TABLE `group_weekly_goals`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_rollover` (`source_goal_id`,`week_start`),
+  ADD KEY `idx_group_week` (`group_id`,`week_start`),
+  ADD KEY `fk_weekly_creator` (`created_by`);
+
+--
 -- 資料表索引 `invitations`
 --
 ALTER TABLE `invitations`
@@ -2613,7 +2651,7 @@ ALTER TABLE `word_document_shares`
 -- 使用資料表 AUTO_INCREMENT `activities`
 --
 ALTER TABLE `activities`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=319;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=320;
 
 --
 -- 使用資料表 AUTO_INCREMENT `announcements`
@@ -2730,6 +2768,12 @@ ALTER TABLE `group_requests`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
+-- 使用資料表 AUTO_INCREMENT `group_weekly_goals`
+--
+ALTER TABLE `group_weekly_goals`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
 -- 使用資料表 AUTO_INCREMENT `invitations`
 --
 ALTER TABLE `invitations`
@@ -2775,7 +2819,7 @@ ALTER TABLE `milestone_submission_files`
 -- 使用資料表 AUTO_INCREMENT `notifications`
 --
 ALTER TABLE `notifications`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=149;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=150;
 
 --
 -- 使用資料表 AUTO_INCREMENT `peer_assessment_scores`
@@ -2986,6 +3030,13 @@ ALTER TABLE `group_requests`
   ADD CONSTRAINT `group_requests_ibfk_1` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `group_requests_ibfk_2` FOREIGN KEY (`submitted_by`) REFERENCES `students` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `group_requests_ibfk_3` FOREIGN KEY (`reviewed_by`) REFERENCES `teachers` (`id`) ON DELETE SET NULL;
+
+--
+-- 資料表的 Constraints `group_weekly_goals`
+--
+ALTER TABLE `group_weekly_goals`
+  ADD CONSTRAINT `fk_weekly_creator` FOREIGN KEY (`created_by`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_weekly_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE CASCADE;
 
 --
 -- 資料表的 Constraints `invitations`
