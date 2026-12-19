@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "teambox_alpha_META.db";
-    public static final int DATABASE_VERSION = 14;
+    public static final int DATABASE_VERSION = 15;
 
     public TeamBoxMetaDBhelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -261,6 +261,8 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_notif_user_read " +
                 "ON notifications(user_id, is_read)");
 
+        createAssessmentTables(db);
+
         db.execSQL("CREATE TRIGGER IF NOT EXISTS trg_group_members_validate_insert " +
                 "BEFORE INSERT ON group_members " +
                 "FOR EACH ROW " +
@@ -311,9 +313,76 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "ON calendar_events(event_date, project_id)");
     }
 
+    private void createAssessmentTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS assessments (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "project_id INTEGER NOT NULL," +
+                "group_id INTEGER," +
+                "course_id INTEGER," +
+                "class_id INTEGER," +
+                "created_by_teacher_id INTEGER," +
+                "title TEXT NOT NULL," +
+                "description TEXT," +
+                "assessment_type TEXT NOT NULL DEFAULT 'Quiz' CHECK (assessment_type IN ('Quiz','Milestone_Review','Peer_Evaluation','Viva'))," +
+                "max_score INTEGER NOT NULL DEFAULT 100," +
+                "passing_score INTEGER NOT NULL DEFAULT 50," +
+                "due_date TEXT," +
+                "is_open INTEGER NOT NULL DEFAULT 1," +
+                "status TEXT NOT NULL DEFAULT 'Published' CHECK (status IN ('Draft','Published','Closed'))," +
+                "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                "FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE," +
+                "FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL," +
+                "FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE SET NULL," +
+                "FOREIGN KEY (class_id) REFERENCES classes(id) ON DELETE SET NULL," +
+                "FOREIGN KEY (created_by_teacher_id) REFERENCES teachers(id) ON DELETE SET NULL" +
+                ")");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_assessments_project_group " +
+                "ON assessments(project_id, group_id)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_assessments_course_class_status " +
+                "ON assessments(course_id, class_id, status)");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS assessment_questions (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "assessment_id INTEGER NOT NULL," +
+                "question_order INTEGER NOT NULL DEFAULT 1," +
+                "question_text TEXT NOT NULL," +
+                "option_a TEXT NOT NULL," +
+                "option_b TEXT NOT NULL," +
+                "option_c TEXT," +
+                "option_d TEXT," +
+                "correct_option TEXT NOT NULL DEFAULT 'A' CHECK (correct_option IN ('A','B','C','D'))," +
+                "points INTEGER NOT NULL DEFAULT 20," +
+                "FOREIGN KEY (assessment_id) REFERENCES assessments(id) ON DELETE CASCADE" +
+                ")");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_aq_assessment_order " +
+                "ON assessment_questions(assessment_id, question_order)");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS assessment_submissions (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "assessment_id INTEGER NOT NULL," +
+                "student_id INTEGER NOT NULL," +
+                "group_id INTEGER," +
+                "file_name TEXT," +
+                "file_path TEXT," +
+                "answers_json TEXT," +
+                "score REAL," +
+                "status TEXT NOT NULL DEFAULT 'Not_Started' CHECK (status IN ('Not_Started','In_Progress','Submitted','Accepted','Returned','Graded'))," +
+                "feedback TEXT," +
+                "submitted_at TEXT," +
+                "graded_by_teacher_id INTEGER," +
+                "UNIQUE(assessment_id, student_id)," +
+                "FOREIGN KEY (assessment_id) REFERENCES assessments(id) ON DELETE CASCADE," +
+                "FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE," +
+                "FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE SET NULL," +
+                "FOREIGN KEY (graded_by_teacher_id) REFERENCES teachers(id) ON DELETE SET NULL" +
+                ")");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sub_student_status " +
+                "ON assessment_submissions(student_id, status)");
+    }
+
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 14) {
+        if (oldVersion < 15) {
             if (oldVersion < 13) {
                 addColumnIfMissing(db, "users", "gender", "TEXT DEFAULT ''");
                 addColumnIfMissing(db, "teachers", "staff_id", "TEXT DEFAULT ''");
@@ -330,11 +399,17 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 addColumnIfMissing(db, "students", "awards", "TEXT DEFAULT ''");
                 addColumnIfMissing(db, "students", "achievements", "TEXT DEFAULT ''");
             }
-            createCalendarEventsTable(db);
+            if (oldVersion < 14) {
+                createCalendarEventsTable(db);
+            }
+            createAssessmentTables(db);
             seedMetaData(db);
             return;
         }
 
+        db.execSQL("DROP TABLE IF EXISTS assessment_submissions");
+        db.execSQL("DROP TABLE IF EXISTS assessment_questions");
+        db.execSQL("DROP TABLE IF EXISTS assessments");
         db.execSQL("DROP TABLE IF EXISTS notifications");
         db.execSQL("DROP TABLE IF EXISTS calendar_events");
         db.execSQL("DROP TABLE IF EXISTS project_milestones");
@@ -484,7 +559,78 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "(1, 1, 'Pending File Review', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf for review.', 'file', 2, 0, '2026-12-07 10:15'), " +
                 "(2, 1, 'Team Recruiting Update', 'Team 06 is recruiting additional members under FYP.', 'group', 36, 0, '2026-12-07 11:30'), " +
                 "(3, 7, 'New File Uploaded', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf in Team 05.', 'file', 2, 0, '2026-12-07 10:12'), " +
-                "(4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00')");
+                "(4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00'), " +
+                "(5, 7, 'Assessment Open', 'A2: Auth, 2FA & SQLite Sync Quiz is now available.', 'system', 2, 0, '2026-12-19 14:00')");
+
+        db.execSQL("INSERT OR IGNORE INTO assessments (id, project_id, group_id, course_id, class_id, created_by_teacher_id, title, description, assessment_type, max_score, passing_score, due_date, is_open, status) VALUES " +
+                "(1, 2, 5, 1, 4, 1, 'A1: Proposal & ERD Schema Check', 'Verify FYP ER diagram, foreign keys, and trigger constraints.', 'Quiz', 100, 50, '2026-11-24', 0, 'Closed'), " +
+                "(2, 2, 5, 1, 4, 1, 'A2: Auth, 2FA & SQLite Sync Quiz', 'Check LoginActivity, 2FA flow, and local/remote data sync readiness.', 'Quiz', 100, 50, '2026-12-10', 1, 'Published'), " +
+                "(3, 2, 5, 1, 4, 1, 'A3: Interim Demo & Contribution Audit', 'Supervisor walkthrough and team deliverable verification.', 'Milestone_Review', 100, 60, '2026-12-22', 1, 'Published'), " +
+                "(4, 10, 33, 2, 4, 1, 'Lab Quiz: REST API & Wireframe Contract', 'Validate endpoint contracts and group chat permission rules.', 'Quiz', 100, 50, '2026-12-18', 1, 'Published')");
+
+        db.execSQL("INSERT OR IGNORE INTO assessment_questions (id, assessment_id, question_order, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES " +
+                "(1, 2, 1, 'Which SQLite trigger prevents cross-class students from joining when allow_cross_class = 0?', 'trg_group_members_after_insert', 'trg_group_members_validate_insert', 'trg_tasks_check_due', 'trg_files_audit_log', 'B', 50), " +
+                "(2, 2, 2, 'Which table tracks unread notification counts per user?', 'group_messages', 'project_milestones', 'notifications', 'task_comments', 'C', 50), " +
+                "(3, 4, 1, 'Which status indicates a project is awaiting final dispatch/review?', 'Recruiting', 'Waiting_Send', 'Archived', 'Draft', 'B', 100)");
+
+        db.execSQL("INSERT OR IGNORE INTO assessment_submissions (id, assessment_id, student_id, group_id, file_name, file_path, answers_json, score, status, feedback, submitted_at, graded_by_teacher_id) VALUES " +
+                "(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 85.0, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1), " +
+                "(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 95.0, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1), " +
+                "(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{\"q1\":\"A\",\"q2\":\"C\"}', 70.0, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1), " +
+                "(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 90.0, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1), " +
+                "(5, 2, 2, 5, NULL, NULL, '{\"q1\":\"B\"}', NULL, 'In_Progress', NULL, NULL, NULL), " +
+                "(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', NULL, NULL, NULL), " +
+                "(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL)");
+    }
+
+    public int updateAssessmentBoxStatus(int assessmentId, boolean isOpen) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("is_open", isOpen ? 1 : 0);
+        values.put("status", isOpen ? "Published" : "Closed");
+        return db.update("assessments", values, "id = ?", new String[]{String.valueOf(assessmentId)});
+    }
+
+    public int extendAssessmentDueDate(int assessmentId, String newDueDate) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("due_date", newDueDate);
+        values.put("is_open", 1);
+        values.put("status", "Published");
+        return db.update("assessments", values, "id = ?", new String[]{String.valueOf(assessmentId)});
+    }
+
+    public long upsertAssessmentSubmission(int assessmentId, int studentId, Integer groupId,
+                                           String fileName, String filePath, String answersJson,
+                                           String status, String submittedAt) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("assessment_id", assessmentId);
+        values.put("student_id", studentId);
+        if (groupId != null && groupId > 0) {
+            values.put("group_id", groupId);
+        }
+        values.put("file_name", fileName);
+        values.put("file_path", filePath);
+        values.put("answers_json", answersJson);
+        values.put("status", status != null ? status : "Submitted");
+        values.put("submitted_at", submittedAt);
+        return db.insertWithOnConflict("assessment_submissions", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public int updateSubmissionGrading(int submissionId, Double score, String status,
+                                       String feedback, Integer graderTeacherId) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        if (score != null) {
+            values.put("score", score);
+        }
+        values.put("status", status != null ? status : "Graded");
+        values.put("feedback", feedback);
+        if (graderTeacherId != null && graderTeacherId > 0) {
+            values.put("graded_by_teacher_id", graderTeacherId);
+        }
+        return db.update("assessment_submissions", values, "id = ?", new String[]{String.valueOf(submissionId)});
     }
 
     public long insertCalendarEvent(Integer projectId, String title, String category,
