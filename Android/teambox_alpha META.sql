@@ -290,7 +290,7 @@ CREATE TABLE `notifications` (
   CONSTRAINT `fk_notif_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 14. assessments（補齊 class_id 與 is_open，對齊 AssessmentActivity 篩選與開關箱）
+-- 14. assessments（補齊 class_id 與 is_open，對齊 AssessmentActivity / MyQuizActivity 篩選與開關箱）
 CREATE TABLE IF NOT EXISTS `assessments` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -334,7 +334,7 @@ CREATE TABLE IF NOT EXISTS `assessment_questions` (
   CONSTRAINT `fk_aq_assessment` FOREIGN KEY (`assessment_id`) REFERENCES `assessments` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 16. assessment_submissions（支援 Submitted / Accepted / Returned / Graded）
+-- 16. assessment_submissions（支援 Submitted / Accepted / Returned / Graded 與準時／過時統計）
 CREATE TABLE IF NOT EXISTS `assessment_submissions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `assessment_id` int(11) NOT NULL,
@@ -345,8 +345,10 @@ CREATE TABLE IF NOT EXISTS `assessment_submissions` (
   `answers_json` text COLLATE utf8mb4_unicode_ci,
   `score` decimal(5,2) DEFAULT NULL,
   `status` enum('Not_Started','In_Progress','Submitted','Accepted','Returned','Graded') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Not_Started',
+  `is_late` tinyint(1) NOT NULL DEFAULT '0',
   `feedback` text COLLATE utf8mb4_unicode_ci,
   `submitted_at` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `graded_at` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `graded_by_teacher_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_submission_assess_student` (`assessment_id`, `student_id`),
@@ -381,7 +383,7 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid student or project group';
   END IF;
 
-  IF v_allow_cross_class = 0 AND v_project_class_id <> v_student_class_id THEN
+  IF v_allow_cross_class = 0 AND v_project_class_id IS NOT NULL AND v_project_class_id <> v_student_class_id THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Student is not in the project class';
   END IF;
 
@@ -524,14 +526,14 @@ INSERT INTO `assessment_questions` (
  'Recruiting', 'Waiting_Send', 'Archived', 'Draft', 'B', 100);
 
 INSERT INTO `assessment_submissions` (
-  `id`, `assessment_id`, `student_id`, `group_id`, `file_name`, `file_path`, `answers_json`, `score`, `status`, `feedback`, `submitted_at`, `graded_by_teacher_id`
+  `id`, `assessment_id`, `student_id`, `group_id`, `file_name`, `file_path`, `answers_json`, `score`, `status`, `is_late`, `feedback`, `submitted_at`, `graded_at`, `graded_by_teacher_id`
 ) VALUES
-(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{"q1":"B","q2":"C"}', 85.00, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1),
-(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{"q1":"B","q2":"C"}', 95.00, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1),
-(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{"q1":"A","q2":"C"}', 70.00, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1),
-(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{"q1":"B","q2":"C"}', 90.00, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1),
-(5, 2, 2, 5, NULL, NULL, '{"q1":"B"}', NULL, 'In_Progress', NULL, NULL, NULL),
-(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', NULL, NULL, NULL),
-(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL);
+(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{"q1":"B","q2":"C"}', 85.00, 'Graded', 0, 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', '2026-11-25 09:00', 1),
+(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{"q1":"B","q2":"C"}', 95.00, 'Graded', 0, 'Schema and triggers verified.', '2026-11-23 17:40', '2026-11-25 09:05', 1),
+(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{"q1":"A","q2":"C"}', 70.00, 'Graded', 0, 'Review trigger naming.', '2026-11-23 19:05', '2026-11-25 09:10', 1),
+(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{"q1":"B","q2":"C"}', 90.00, 'Graded', 0, 'Clear documentation.', '2026-11-23 18:50', '2026-11-25 09:15', 1),
+(5, 2, 2, 5, NULL, NULL, '{"q1":"B"}', NULL, 'In_Progress', 0, NULL, NULL, NULL, NULL),
+(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', 0, NULL, NULL, NULL, NULL),
+(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 0, 'Pending interim demo.', NULL, NULL, NULL);
 
 SET SESSION sql_mode = @OLD_SQL_MODE;
