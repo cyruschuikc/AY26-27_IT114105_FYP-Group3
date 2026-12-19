@@ -540,7 +540,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- ================= 下方：精簡版可點擊下拉導覽功能面板 (2x4 Compact Icon Board) ================= -->
+            <!-- ================= 下方：精簡版可點擊下拉導覽功能面板 (5x4 Compact Icon Board) ================= -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cvNavDropdownBoard"
                 android:layout_width="match_parent"
@@ -589,7 +589,7 @@
                             android:textStyle="bold" />
                     </FrameLayout>
 
-                    <!-- 下拉展開內容：緊湊 2 Row x 4 Col 統一大小功能圖示 + 功能名稱 -->
+                    <!-- 下拉展開內容：緊湊 5 Row x 4 Col 統一大小功能圖示 + 功能名稱 -->
                     <LinearLayout
                         android:id="@+id/llNavDropdownBody"
                         android:layout_width="match_parent"
@@ -755,6 +755,7 @@
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
                             android:baselineAligned="false"
                             android:orientation="horizontal"
                             android:weightSum="4">
@@ -898,6 +899,150 @@
                                     android:textSize="10sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Row 3: My Classroom | Slot 10 | Slot 11 | Slot 12 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="4">
+
+                            <!-- Icon 9: My Classroom -->
+                            <LinearLayout
+                                android:id="@+id/btMyClassroom"
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:background="#E0E7FF"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:foreground="?attr/selectableItemBackground"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:padding="3dp">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:contentDescription="My Classroom"
+                                    android:scaleType="fitCenter"
+                                    android:src="@android:drawable/ic_menu_info_details"
+                                    app:tint="#1D4ED8" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="My Classroom"
+                                    android:textColor="#1D4ED8"
+                                    android:textSize="10sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <!-- Slot 10 (Reserved) -->
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <!-- Slot 11 (Reserved) -->
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <!-- Slot 12 (Reserved) -->
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+                        </LinearLayout>
+
+                        <!-- Row 4: Reserved (Slots 13–16) -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="4dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="4">
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+                        </LinearLayout>
+
+                        <!-- Row 5: Reserved (Slots 17–20) -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:weightSum="4">
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="56dp"
+                                android:layout_margin="2dp"
+                                android:layout_weight="1"
+                                android:visibility="invisible" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
