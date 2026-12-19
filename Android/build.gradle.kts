@@ -9,7 +9,7 @@ android {
         minSdk = 32
         targetSdk = 36
         versionCode = 29    //should be updating in every update
-        val lastGit = "Xxxxx" //should be updating in every update
+        val lastGit = "3921fd5" //should be updating in every update
         val verSatisfactionLevel = "ID" //ID: in Develop
         val regionSatisfied = "L" //L: Local (ALPHA)
 //        versionName = regionSatisfied + verSatisfactionLevel + "2.9.5"
