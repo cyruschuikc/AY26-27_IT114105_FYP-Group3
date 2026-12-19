@@ -284,6 +284,68 @@ CREATE TABLE `notifications` (
   CONSTRAINT `fk_notif_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 14. assessments（支援 AssessmentActivity 評核清單、配分、截止日期與狀態）
+CREATE TABLE IF NOT EXISTS `assessments` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `project_id` int(11) NOT NULL,
+  `group_id` int(11) DEFAULT NULL,
+  `course_id` int(11) DEFAULT NULL,
+  `created_by_teacher_id` int(11) DEFAULT NULL,
+  `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `assessment_type` enum('Quiz','Milestone_Review','Peer_Evaluation','Viva') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Quiz',
+  `max_score` int(11) NOT NULL DEFAULT '100',
+  `passing_score` int(11) NOT NULL DEFAULT '50',
+  `due_date` date DEFAULT NULL,
+  `status` enum('Draft','Published','Closed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Published',
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_assessments_project_group` (`project_id`, `group_id`),
+  KEY `idx_assessments_course_status` (`course_id`, `status`),
+  CONSTRAINT `fk_assess_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_assess_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_assess_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_assess_teacher` FOREIGN KEY (`created_by_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 15. assessment_questions（支援 MyQuizActivity 題目、選項與標準答案）
+CREATE TABLE IF NOT EXISTS `assessment_questions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `assessment_id` int(11) NOT NULL,
+  `question_order` int(11) NOT NULL DEFAULT '1',
+  `question_text` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `option_a` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `option_b` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `option_c` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `option_d` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `correct_option` enum('A','B','C','D') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'A',
+  `points` int(11) NOT NULL DEFAULT '20',
+  PRIMARY KEY (`id`),
+  KEY `idx_aq_assessment_order` (`assessment_id`, `question_order`),
+  CONSTRAINT `fk_aq_assessment` FOREIGN KEY (`assessment_id`) REFERENCES `assessments` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 16. assessment_submissions（支援每位學生／組別的作答進度、分數與導師評語）
+CREATE TABLE IF NOT EXISTS `assessment_submissions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `assessment_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `group_id` int(11) DEFAULT NULL,
+  `answers_json` text COLLATE utf8mb4_unicode_ci,
+  `score` decimal(5,2) DEFAULT NULL,
+  `status` enum('Not_Started','In_Progress','Submitted','Graded') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Not_Started',
+  `feedback` text COLLATE utf8mb4_unicode_ci,
+  `submitted_at` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `graded_by_teacher_id` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_submission_assess_student` (`assessment_id`, `student_id`),
+  KEY `idx_sub_student_status` (`student_id`, `status`),
+  CONSTRAINT `fk_sub_assessment` FOREIGN KEY (`assessment_id`) REFERENCES `assessments` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_sub_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_sub_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_sub_grader` FOREIGN KEY (`graded_by_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DELIMITER $$
 CREATE TRIGGER `trg_group_members_validate_insert`
 BEFORE INSERT ON `group_members`
@@ -428,3 +490,38 @@ INSERT INTO `notifications` (`id`, `user_id`, `title`, `body`, `target_type`, `t
 (2, 1, 'Team Recruiting Update', 'Team 06 is recruiting additional members under FYP.', 'group', 6, 0, '2026-12-07 11:30'),
 (3, 7, 'New File Uploaded', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf in Team 05.', 'file', 2, 0, '2026-12-07 10:12'),
 (4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00');
+
+INSERT INTO `assessments` (
+  `id`, `project_id`, `group_id`, `course_id`, `created_by_teacher_id`,
+  `title`, `description`, `assessment_type`, `max_score`, `passing_score`, `due_date`, `status`
+) VALUES
+(1, 2, 5, 1, 1, 'A1: Proposal & ERD Schema Check', 'Verify FYP ER diagram, foreign keys, and trigger constraints.', 'Quiz', 100, 50, '2026-11-24', 'Closed'),
+(2, 2, 5, 1, 1, 'A2: Auth, 2FA & SQLite Sync Quiz', 'Check LoginActivity, 2FA flow, and local/remote data sync readiness.', 'Quiz', 100, 50, '2026-12-10', 'Published'),
+(3, 2, 5, 1, 1, 'A3: Interim Demo & Contribution Audit', 'Supervisor walkthrough and team deliverable verification.', 'Milestone_Review', 100, 60, '2026-12-22', 'Published'),
+(4, 10, 33, 2, 1, 'Lab Quiz: REST API & Wireframe Contract', 'Validate endpoint contracts and group chat permission rules.', 'Quiz', 100, 50, '2026-12-18', 'Published');
+
+INSERT INTO `assessment_questions` (
+  `id`, `assessment_id`, `question_order`, `question_text`,
+  `option_a`, `option_b`, `option_c`, `option_d`, `correct_option`, `points`
+) VALUES
+(1, 2, 1, 'Which SQLite trigger prevents cross-class students from joining when allow_cross_class = 0?',
+ 'trg_group_members_after_insert', 'trg_group_members_validate_insert', 'trg_tasks_check_due', 'trg_files_audit_log', 'B', 50),
+(2, 2, 2, 'Which table tracks unread notification counts per user?',
+ 'group_messages', 'project_milestones', 'notifications', 'task_comments', 'C', 50),
+(3, 4, 1, 'Which status indicates a project is awaiting final dispatch/review?',
+ 'Recruiting', 'Waiting_Send', 'Archived', 'Draft', 'B', 100);
+
+INSERT INTO `assessment_submissions` (
+  `id`, `assessment_id`, `student_id`, `group_id`, `answers_json`, `score`, `status`, `feedback`, `submitted_at`, `graded_by_teacher_id`
+) VALUES
+(1, 1, 1, 5, '{"q1":"B","q2":"C"}', 85.00, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1),
+(2, 1, 2, 5, '{"q1":"B","q2":"C"}', 95.00, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1),
+(3, 1, 3, 5, '{"q1":"A","q2":"C"}', 70.00, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1),
+(4, 1, 4, 5, '{"q1":"B","q2":"C"}', 90.00, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1),
+(5, 2, 2, 5, '{"q1":"B"}', NULL, 'In_Progress', NULL, NULL, NULL),
+(6, 2, 1, 5, NULL, NULL, 'Not_Started', NULL, NULL, NULL),
+(7, 3, 2, 5, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL);
+
+-- 同步補一筆通知，讓 user_id = 7 (CHUI Ka Chun) 在首頁／通知中心看到待辦評核
+INSERT INTO `notifications` (`id`, `user_id`, `title`, `body`, `target_type`, `target_id`, `is_read`, `created_at`) VALUES
+(5, 7, 'Assessment Open', 'A2: Auth, 2FA & SQLite Sync Quiz is now available.', 'system', 2, 0, '2026-12-19 14:00');
