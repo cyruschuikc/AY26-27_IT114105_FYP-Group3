@@ -17,6 +17,9 @@
             android:name=".NotificationActivity"
             android:exported="false" />
         <activity
+            android:name=".MyClassroomActivity"
+            android:exported="false" />
+        <activity
             android:name=".MyQuizActivity"
             android:exported="false" />
         <activity
