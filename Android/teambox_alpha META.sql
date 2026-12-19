@@ -1,5 +1,5 @@
 -- TeamBox 全模組 UI/UX 開發測試 Metadata（MySQL / teambox_test）
--- 覆蓋：Login / 2FA、StuHome / TeacherHome、UserProfile（Student & Teacher 詳細資料）、TeacherProjects / TeacherTeams、StuTasks & Comments、GroupChact / NewChatRoom / ChactRoom、Project Files / Files、Project Milestones 與 Notifications
+-- 覆蓋：Login / 2FA、StuHome / TeacherHome、UserProfile（Student & Teacher 詳細資料）、TeacherProjects / TeacherTeams、StuTasks & Comments、GroupChact / NewChatRoom / ChactRoom、Project Files / Files、Project Milestones、Assessments / Quizzes / Submissions 與 Notifications
 
 CREATE DATABASE IF NOT EXISTS `teambox_test`
   CHARACTER SET utf8mb4
@@ -7,7 +7,13 @@ CREATE DATABASE IF NOT EXISTS `teambox_test`
 
 USE `teambox_test`;
 
+SET @OLD_SQL_MODE := @@sql_mode;
+SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_VALUE_ON_ZERO');
+
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `assessment_submissions`;
+DROP TABLE IF EXISTS `assessment_questions`;
+DROP TABLE IF EXISTS `assessments`;
 DROP TABLE IF EXISTS `notifications`;
 DROP TABLE IF EXISTS `project_milestones`;
 DROP TABLE IF EXISTS `files`;
@@ -26,7 +32,7 @@ DROP TABLE IF EXISTS `courses`;
 DROP TABLE IF EXISTS `users`;
 SET FOREIGN_KEY_CHECKS = 1;
 
--- 1. users（支援 LoginActivity、2FA VerifyActivity 與 UserProfileActivity 基本資料）
+-- 1. users
 CREATE TABLE `users` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `username` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -40,7 +46,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 2. teachers（支援 Teacher 詳細資料）
+-- 2. teachers
 CREATE TABLE `teachers` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
@@ -85,7 +91,7 @@ CREATE TABLE `classes` (
   CONSTRAINT `fk_classes_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. students（支援 Student 詳細資料）
+-- 5. students
 CREATE TABLE `students` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
@@ -106,7 +112,7 @@ CREATE TABLE `students` (
   CONSTRAINT `fk_students_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 6. projects（支援 StuHome / StuTasks / TeacherProjects / TeacherTeams 篩選與進度顯示）
+-- 6. projects
 CREATE TABLE `projects` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -126,7 +132,7 @@ CREATE TABLE `projects` (
   CONSTRAINT `fk_projects_supervisor` FOREIGN KEY (`supervisor_id`) REFERENCES `teachers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 7. groups（支援正式專題組別、TeacherTeams 管理與 NewChatRoomActivity 討論室）
+-- 7. groups
 CREATE TABLE `groups` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -148,7 +154,7 @@ CREATE TABLE `groups` (
   CONSTRAINT `fk_groups_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 8. group_members（已改用 varchar(30) 支援 'admin' / 'asso. admin' / 'leader' / 'member'）
+-- 8. group_members
 CREATE TABLE `group_members` (
   `group_id` int(11) NOT NULL,
   `student_id` int(11) NOT NULL,
@@ -163,7 +169,7 @@ CREATE TABLE `group_members` (
   CONSTRAINT `fk_gm_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 9. tasks（支援任務狀態篩選、優先級標籤與詳情說明）
+-- 9. tasks
 CREATE TABLE `tasks` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -196,7 +202,7 @@ CREATE TABLE `task_comments` (
   CONSTRAINT `fk_tc_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 11. group_messages（支援一般訊息、系統 Topic 公告及附件預覽）
+-- 11. group_messages
 CREATE TABLE `group_messages` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `group_id` int(11) NOT NULL,
@@ -211,7 +217,7 @@ CREATE TABLE `group_messages` (
   CONSTRAINT `fk_gm_msg_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 12. project_files（覆蓋群組檔案分享與文件審閱 UI）
+-- 12. project_files
 CREATE TABLE `project_files` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -229,7 +235,7 @@ CREATE TABLE `project_files` (
   CONSTRAINT `fk_pf_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 12b. files（獨立檔案管理資料表，支援檔案路徑、版本、所屬任務與審閱狀態）
+-- 12b. files
 CREATE TABLE `files` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -252,7 +258,7 @@ CREATE TABLE `files` (
   CONSTRAINT `fk_files_uploader` FOREIGN KEY (`uploader_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 12c. project_milestones（覆蓋 StuMilestonesActivity 專題階段與里程碑進度）
+-- 12c. project_milestones
 CREATE TABLE `project_milestones` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
@@ -269,7 +275,7 @@ CREATE TABLE `project_milestones` (
   CONSTRAINT `fk_pm_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 13. notifications（覆蓋學生與導師首頁通知圖示未讀數）
+-- 13. notifications
 CREATE TABLE `notifications` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
@@ -284,12 +290,13 @@ CREATE TABLE `notifications` (
   CONSTRAINT `fk_notif_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 14. assessments（支援 AssessmentActivity 評核清單、配分、截止日期與狀態）
+-- 14. assessments（補齊 class_id 與 is_open，對齊 AssessmentActivity 篩選與開關箱）
 CREATE TABLE IF NOT EXISTS `assessments` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `project_id` int(11) NOT NULL,
   `group_id` int(11) DEFAULT NULL,
   `course_id` int(11) DEFAULT NULL,
+  `class_id` int(11) DEFAULT NULL,
   `created_by_teacher_id` int(11) DEFAULT NULL,
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
@@ -297,18 +304,20 @@ CREATE TABLE IF NOT EXISTS `assessments` (
   `max_score` int(11) NOT NULL DEFAULT '100',
   `passing_score` int(11) NOT NULL DEFAULT '50',
   `due_date` date DEFAULT NULL,
+  `is_open` tinyint(1) NOT NULL DEFAULT '1',
   `status` enum('Draft','Published','Closed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Published',
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_assessments_project_group` (`project_id`, `group_id`),
-  KEY `idx_assessments_course_status` (`course_id`, `status`),
+  KEY `idx_assessments_course_class_status` (`course_id`, `class_id`, `status`),
   CONSTRAINT `fk_assess_project` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_assess_group` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_assess_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_assess_class` FOREIGN KEY (`class_id`) REFERENCES `classes` (`id`) ON DELETE SET NULL,
   CONSTRAINT `fk_assess_teacher` FOREIGN KEY (`created_by_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 15. assessment_questions（支援 MyQuizActivity 題目、選項與標準答案）
+-- 15. assessment_questions
 CREATE TABLE IF NOT EXISTS `assessment_questions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `assessment_id` int(11) NOT NULL,
@@ -325,15 +334,17 @@ CREATE TABLE IF NOT EXISTS `assessment_questions` (
   CONSTRAINT `fk_aq_assessment` FOREIGN KEY (`assessment_id`) REFERENCES `assessments` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 16. assessment_submissions（支援每位學生／組別的作答進度、分數與導師評語）
+-- 16. assessment_submissions（支援 Submitted / Accepted / Returned / Graded）
 CREATE TABLE IF NOT EXISTS `assessment_submissions` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `assessment_id` int(11) NOT NULL,
   `student_id` int(11) NOT NULL,
   `group_id` int(11) DEFAULT NULL,
+  `file_name` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `file_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `answers_json` text COLLATE utf8mb4_unicode_ci,
   `score` decimal(5,2) DEFAULT NULL,
-  `status` enum('Not_Started','In_Progress','Submitted','Graded') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Not_Started',
+  `status` enum('Not_Started','In_Progress','Submitted','Accepted','Returned','Graded') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Not_Started',
   `feedback` text COLLATE utf8mb4_unicode_ci,
   `submitted_at` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `graded_by_teacher_id` int(11) DEFAULT NULL,
@@ -489,16 +500,17 @@ INSERT INTO `notifications` (`id`, `user_id`, `title`, `body`, `target_type`, `t
 (1, 1, 'Pending File Review', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf for review.', 'file', 2, 0, '2026-12-07 10:15'),
 (2, 1, 'Team Recruiting Update', 'Team 06 is recruiting additional members under FYP.', 'group', 6, 0, '2026-12-07 11:30'),
 (3, 7, 'New File Uploaded', 'LAI Ka-Yu Savio uploaded System_Architecture_v3.pdf in Team 05.', 'file', 2, 0, '2026-12-07 10:12'),
-(4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00');
+(4, 7, 'Task Due Soon', 'Connect StuHomeActivity & StuTasksActivity is In Progress.', 'task', 3, 0, '2026-12-07 09:00'),
+(5, 7, 'Assessment Open', 'A2: Auth, 2FA & SQLite Sync Quiz is now available.', 'system', 2, 0, '2026-12-19 14:00');
 
 INSERT INTO `assessments` (
-  `id`, `project_id`, `group_id`, `course_id`, `created_by_teacher_id`,
-  `title`, `description`, `assessment_type`, `max_score`, `passing_score`, `due_date`, `status`
+  `id`, `project_id`, `group_id`, `course_id`, `class_id`, `created_by_teacher_id`,
+  `title`, `description`, `assessment_type`, `max_score`, `passing_score`, `due_date`, `is_open`, `status`
 ) VALUES
-(1, 2, 5, 1, 1, 'A1: Proposal & ERD Schema Check', 'Verify FYP ER diagram, foreign keys, and trigger constraints.', 'Quiz', 100, 50, '2026-11-24', 'Closed'),
-(2, 2, 5, 1, 1, 'A2: Auth, 2FA & SQLite Sync Quiz', 'Check LoginActivity, 2FA flow, and local/remote data sync readiness.', 'Quiz', 100, 50, '2026-12-10', 'Published'),
-(3, 2, 5, 1, 1, 'A3: Interim Demo & Contribution Audit', 'Supervisor walkthrough and team deliverable verification.', 'Milestone_Review', 100, 60, '2026-12-22', 'Published'),
-(4, 10, 33, 2, 1, 'Lab Quiz: REST API & Wireframe Contract', 'Validate endpoint contracts and group chat permission rules.', 'Quiz', 100, 50, '2026-12-18', 'Published');
+(1, 2, 5, 1, 4, 1, 'A1: Proposal & ERD Schema Check', 'Verify FYP ER diagram, foreign keys, and trigger constraints.', 'Quiz', 100, 50, '2026-11-24', 0, 'Closed'),
+(2, 2, 5, 1, 4, 1, 'A2: Auth, 2FA & SQLite Sync Quiz', 'Check LoginActivity, 2FA flow, and local/remote data sync readiness.', 'Quiz', 100, 50, '2026-12-10', 1, 'Published'),
+(3, 2, 5, 1, 4, 1, 'A3: Interim Demo & Contribution Audit', 'Supervisor walkthrough and team deliverable verification.', 'Milestone_Review', 100, 60, '2026-12-22', 1, 'Published'),
+(4, 10, 33, 2, 4, 1, 'Lab Quiz: REST API & Wireframe Contract', 'Validate endpoint contracts and group chat permission rules.', 'Quiz', 100, 50, '2026-12-18', 1, 'Published');
 
 INSERT INTO `assessment_questions` (
   `id`, `assessment_id`, `question_order`, `question_text`,
@@ -512,16 +524,14 @@ INSERT INTO `assessment_questions` (
  'Recruiting', 'Waiting_Send', 'Archived', 'Draft', 'B', 100);
 
 INSERT INTO `assessment_submissions` (
-  `id`, `assessment_id`, `student_id`, `group_id`, `answers_json`, `score`, `status`, `feedback`, `submitted_at`, `graded_by_teacher_id`
+  `id`, `assessment_id`, `student_id`, `group_id`, `file_name`, `file_path`, `answers_json`, `score`, `status`, `feedback`, `submitted_at`, `graded_by_teacher_id`
 ) VALUES
-(1, 1, 1, 5, '{"q1":"B","q2":"C"}', 85.00, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1),
-(2, 1, 2, 5, '{"q1":"B","q2":"C"}', 95.00, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1),
-(3, 1, 3, 5, '{"q1":"A","q2":"C"}', 70.00, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1),
-(4, 1, 4, 5, '{"q1":"B","q2":"C"}', 90.00, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1),
-(5, 2, 2, 5, '{"q1":"B"}', NULL, 'In_Progress', NULL, NULL, NULL),
-(6, 2, 1, 5, NULL, NULL, 'Not_Started', NULL, NULL, NULL),
-(7, 3, 2, 5, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL);
+(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{"q1":"B","q2":"C"}', 85.00, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1),
+(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{"q1":"B","q2":"C"}', 95.00, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1),
+(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{"q1":"A","q2":"C"}', 70.00, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1),
+(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{"q1":"B","q2":"C"}', 90.00, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1),
+(5, 2, 2, 5, NULL, NULL, '{"q1":"B"}', NULL, 'In_Progress', NULL, NULL, NULL),
+(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', NULL, NULL, NULL),
+(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL);
 
--- 同步補一筆通知，讓 user_id = 7 (CHUI Ka Chun) 在首頁／通知中心看到待辦評核
-INSERT INTO `notifications` (`id`, `user_id`, `title`, `body`, `target_type`, `target_id`, `is_read`, `created_at`) VALUES
-(5, 7, 'Assessment Open', 'A2: Auth, 2FA & SQLite Sync Quiz is now available.', 'system', 2, 0, '2026-12-19 14:00');
+SET SESSION sql_mode = @OLD_SQL_MODE;
