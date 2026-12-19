@@ -6,10 +6,14 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
 
     public static final String DATABASE_NAME = "teambox_alpha_META.db";
-    public static final int DATABASE_VERSION = 15;
+    public static final int DATABASE_VERSION = 16;
 
     public TeamBoxMetaDBhelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -272,6 +276,7 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "      OR (SELECT s.class_id FROM students s WHERE s.id = NEW.student_id) IS NULL " +
                 "      THEN RAISE(ABORT, 'Invalid student or project group') " +
                 "    WHEN (SELECT p.allow_cross_class FROM groups g INNER JOIN projects p ON p.id = g.project_id WHERE g.id = NEW.group_id) = 0 " +
+                "      AND (SELECT p.class_id FROM groups g INNER JOIN projects p ON p.id = g.project_id WHERE g.id = NEW.group_id) IS NOT NULL " +
                 "      AND (SELECT p.class_id FROM groups g INNER JOIN projects p ON p.id = g.project_id WHERE g.id = NEW.group_id) <> (SELECT s.class_id FROM students s WHERE s.id = NEW.student_id) " +
                 "      THEN RAISE(ABORT, 'Student is not in the project class') " +
                 "  END; " +
@@ -367,8 +372,10 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "answers_json TEXT," +
                 "score REAL," +
                 "status TEXT NOT NULL DEFAULT 'Not_Started' CHECK (status IN ('Not_Started','In_Progress','Submitted','Accepted','Returned','Graded'))," +
+                "is_late INTEGER NOT NULL DEFAULT 0," +
                 "feedback TEXT," +
                 "submitted_at TEXT," +
+                "graded_at TEXT," +
                 "graded_by_teacher_id INTEGER," +
                 "UNIQUE(assessment_id, student_id)," +
                 "FOREIGN KEY (assessment_id) REFERENCES assessments(id) ON DELETE CASCADE," +
@@ -382,7 +389,7 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 15) {
+        if (oldVersion < 16) {
             if (oldVersion < 13) {
                 addColumnIfMissing(db, "users", "gender", "TEXT DEFAULT ''");
                 addColumnIfMissing(db, "teachers", "staff_id", "TEXT DEFAULT ''");
@@ -403,6 +410,8 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 createCalendarEventsTable(db);
             }
             createAssessmentTables(db);
+            addColumnIfMissing(db, "assessment_submissions", "is_late", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfMissing(db, "assessment_submissions", "graded_at", "TEXT");
             seedMetaData(db);
             return;
         }
@@ -573,14 +582,14 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
                 "(2, 2, 2, 'Which table tracks unread notification counts per user?', 'group_messages', 'project_milestones', 'notifications', 'task_comments', 'C', 50), " +
                 "(3, 4, 1, 'Which status indicates a project is awaiting final dispatch/review?', 'Recruiting', 'Waiting_Send', 'Archived', 'Draft', 'B', 100)");
 
-        db.execSQL("INSERT OR IGNORE INTO assessment_submissions (id, assessment_id, student_id, group_id, file_name, file_path, answers_json, score, status, feedback, submitted_at, graded_by_teacher_id) VALUES " +
-                "(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 85.0, 'Graded', 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', 1), " +
-                "(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 95.0, 'Graded', 'Schema and triggers verified.', '2026-11-23 17:40', 1), " +
-                "(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{\"q1\":\"A\",\"q2\":\"C\"}', 70.0, 'Graded', 'Review trigger naming.', '2026-11-23 19:05', 1), " +
-                "(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 90.0, 'Graded', 'Clear documentation.', '2026-11-23 18:50', 1), " +
-                "(5, 2, 2, 5, NULL, NULL, '{\"q1\":\"B\"}', NULL, 'In_Progress', NULL, NULL, NULL), " +
-                "(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', NULL, NULL, NULL), " +
-                "(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 'Pending interim demo.', NULL, NULL)");
+        db.execSQL("INSERT OR IGNORE INTO assessment_submissions (id, assessment_id, student_id, group_id, file_name, file_path, answers_json, score, status, is_late, feedback, submitted_at, graded_at, graded_by_teacher_id) VALUES " +
+                "(1, 1, 1, 5, 'A1_ERD_SE2B.pdf', 'submissions/A1_ERD_SE2B.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 85.0, 'Graded', 0, 'ERD aligned; clarify cascade rules.', '2026-11-23 18:10', '2026-11-25 09:00', 1), " +
+                "(2, 1, 2, 5, 'A1_Schema_TeamNexus.pdf', 'submissions/A1_Schema_TeamNexus.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 95.0, 'Graded', 0, 'Schema and triggers verified.', '2026-11-23 17:40', '2026-11-25 09:05', 1), " +
+                "(3, 1, 3, 5, 'A1_Draft.pdf', 'submissions/A1_Draft.pdf', '{\"q1\":\"A\",\"q2\":\"C\"}', 70.0, 'Graded', 0, 'Review trigger naming.', '2026-11-23 19:05', '2026-11-25 09:10', 1), " +
+                "(4, 1, 4, 5, 'A1_Docs.pdf', 'submissions/A1_Docs.pdf', '{\"q1\":\"B\",\"q2\":\"C\"}', 90.0, 'Graded', 0, 'Clear documentation.', '2026-11-23 18:50', '2026-11-25 09:15', 1), " +
+                "(5, 2, 2, 5, NULL, NULL, '{\"q1\":\"B\"}', NULL, 'In_Progress', 0, NULL, NULL, NULL, NULL), " +
+                "(6, 2, 1, 5, NULL, NULL, NULL, NULL, 'Not_Started', 0, NULL, NULL, NULL, NULL), " +
+                "(7, 3, 2, 5, NULL, NULL, NULL, NULL, 'Not_Started', 0, 'Pending interim demo.', NULL, NULL, NULL)");
     }
 
     public int updateAssessmentBoxStatus(int assessmentId, boolean isOpen) {
@@ -603,6 +612,13 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
     public long upsertAssessmentSubmission(int assessmentId, int studentId, Integer groupId,
                                            String fileName, String filePath, String answersJson,
                                            String status, String submittedAt) {
+        return upsertAssessmentSubmission(assessmentId, studentId, groupId, fileName, filePath,
+                answersJson, status, false, submittedAt);
+    }
+
+    public long upsertAssessmentSubmission(int assessmentId, int studentId, Integer groupId,
+                                           String fileName, String filePath, String answersJson,
+                                           String status, boolean isLate, String submittedAt) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put("assessment_id", assessmentId);
@@ -614,12 +630,18 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         values.put("file_path", filePath);
         values.put("answers_json", answersJson);
         values.put("status", status != null ? status : "Submitted");
+        values.put("is_late", isLate ? 1 : 0);
         values.put("submitted_at", submittedAt);
         return db.insertWithOnConflict("assessment_submissions", null, values, SQLiteDatabase.CONFLICT_REPLACE);
     }
 
     public int updateSubmissionGrading(int submissionId, Double score, String status,
                                        String feedback, Integer graderTeacherId) {
+        return updateSubmissionGrading(submissionId, score, status, feedback, graderTeacherId, null);
+    }
+
+    public int updateSubmissionGrading(int submissionId, Double score, String status,
+                                       String feedback, Integer graderTeacherId, String gradedAt) {
         SQLiteDatabase db = getWritableDatabase();
         ContentValues values = new ContentValues();
         if (score != null) {
@@ -627,6 +649,10 @@ public class TeamBoxMetaDBhelper extends SQLiteOpenHelper {
         }
         values.put("status", status != null ? status : "Graded");
         values.put("feedback", feedback);
+        String effectiveGradedAt = (gradedAt != null && !gradedAt.trim().isEmpty())
+                ? gradedAt
+                : new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date());
+        values.put("graded_at", effectiveGradedAt);
         if (graderTeacherId != null && graderTeacherId > 0) {
             values.put("graded_by_teacher_id", graderTeacherId);
         }
