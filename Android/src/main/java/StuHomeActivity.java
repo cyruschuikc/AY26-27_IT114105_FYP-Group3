@@ -77,6 +77,7 @@ public class StuHomeActivity extends AppCompatActivity {
     private View btTeams;
     private View btAssessment;
     private View btMyQuiz;
+    private View btMyClassroom;
     private View btLogout;
 
     private final List<ProjectSummary> projectList = new ArrayList<>();
@@ -154,6 +155,7 @@ public class StuHomeActivity extends AppCompatActivity {
         btTeams = findViewById(R.id.btTeams);
         btAssessment = findViewById(R.id.btAssessment);
         btMyQuiz = findViewById(R.id.btMyQuiz);
+        btMyClassroom = findViewById(R.id.btMyClassroom);
 
         if (flNotificationBtn != null) {
             flNotificationBtn.setOnClickListener(v -> openTargetActivity(NotificationActivity.class));
@@ -239,11 +241,16 @@ public class StuHomeActivity extends AppCompatActivity {
         if (btMyQuiz != null) {
             btMyQuiz.setOnClickListener(v -> openTargetActivity(MyQuizActivity.class));
         }
+        if (btMyClassroom != null) {
+            btMyClassroom.setOnClickListener(v -> openTargetActivity(MyClassroomActivity.class));
+        }
     }
 
     private void openTargetActivity(Class<?> targetClass) {
         Intent intent = new Intent(StuHomeActivity.this, targetClass);
         intent.putExtra("user_id", currentUserId);
+        intent.putExtra("student_id", currentStudentId);
+        intent.putExtra("role", currentRole);
         intent.putExtra(LoginActivity.KEY_USER_ID, currentUserId);
         intent.putExtra(LoginActivity.KEY_USER_USERNAME, currentUsername);
         intent.putExtra(LoginActivity.KEY_USER_EMAIL, currentEmail);
