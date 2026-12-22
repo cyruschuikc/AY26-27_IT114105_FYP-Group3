@@ -588,19 +588,12 @@ if (isset($_POST['sendMessage']) && $myGroup) {
         $flashType = 'error';
     }
 
-    $allowedExt = array(
-            'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx',
-            'png', 'jpg', 'jpeg', 'gif', 'webp', 'txt', 'zip',
-            'fig', 'sql', 'ipynb'
-    );
-    $maxFileSize = 20 * 1024 * 1024;
-
     if ($flashType !== 'error' && $selectedFileCount > 0) {
         mysqli_begin_transaction($conn);
         $uploadOK = true;
         $uploadDir = __DIR__ . '/uploads/chat_files/';
 
-        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0777, true)) {
+        if (!teamboxUploadEnsureDirectory($uploadDir)) {
             $uploadOK = false;
             $flashMsg = 'Unable to create the upload folder.';
         }
@@ -611,46 +604,38 @@ if (isset($_POST['sendMessage']) && $myGroup) {
                 if ($error === UPLOAD_ERR_NO_FILE) {
                     continue;
                 }
-                if ($error !== UPLOAD_ERR_OK) {
+
+                $validation = teamboxUploadValidate(array(
+                    'name' => $originalRawName,
+                    'type' => '',
+                    'tmp_name' => isset($fileTmpNames[$index]) ? $fileTmpNames[$index] : '',
+                    'error' => $error,
+                    'size' => isset($fileSizes[$index]) ? $fileSizes[$index] : 0,
+                ), 'standard');
+                if (!$validation['ok']) {
                     $uploadOK = false;
-                    $flashMsg = 'One of the selected files could not be uploaded.';
+                    $flashMsg = $validation['message'];
                     break;
                 }
 
-                $originalName = basename($originalRawName);
-                $sizeBytes = (int)$fileSizes[$index];
-                $tmpPath = $fileTmpNames[$index];
-                $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-
-                if (!in_array($extension, $allowedExt, true)) {
-                    $uploadOK = false;
-                    $flashMsg = 'File type not allowed: ' . $originalName;
-                    break;
-                }
-                if ($sizeBytes <= 0 || $sizeBytes > $maxFileSize) {
-                    $uploadOK = false;
-                    $flashMsg = 'Each file must be 20 MB or smaller: ' . $originalName;
-                    break;
-                }
-
-                if ($sizeBytes < 1024) {
-                    $sizeText = $sizeBytes . ' B';
-                } elseif ($sizeBytes < 1024 * 1024) {
-                    $sizeText = round($sizeBytes / 1024, 1) . ' KB';
-                } else {
-                    $sizeText = round($sizeBytes / 1024 / 1024, 1) . ' MB';
-                }
-
+                $originalName = $validation['file_name'];
+                $sizeBytes = $validation['size'];
+                $extension = $validation['extension'];
+                $sizeText = teamboxUploadFormatBytes($sizeBytes);
                 $fileType = strtoupper($extension);
-                $storedName = 'chat_' . $activeGroupID . '_' . str_replace('.', '', uniqid('', true)) . '.' . $extension;
-                $targetPath = $uploadDir . $storedName;
-
-                if (!move_uploaded_file($tmpPath, $targetPath)) {
+                $stored = teamboxUploadStoreFile(
+                    $validation['tmp_name'],
+                    $uploadDir,
+                    'chat_' . $activeGroupID,
+                    $extension
+                );
+                if (!$stored['ok']) {
                     $uploadOK = false;
-                    $flashMsg = 'Failed to save: ' . $originalName;
+                    $flashMsg = $stored['message'];
                     break;
                 }
-                $savedPhysicalFiles[] = $targetPath;
+                $storedName = $stored['stored_name'];
+                $savedPhysicalFiles[] = $stored['path'];
 
                 $stmt = mysqli_prepare($conn, "
                     INSERT INTO `files`
@@ -3354,7 +3339,7 @@ if (!function_exists('initials')) {
                            name="chatFiles[]"
                            multiple
                            style="display:none;"
-                           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip,.fig,.sql,.ipynb"
+                           accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>"
                            onchange="onFileSelected()">
 
                     <div class="selected-files" id="selectedFiles"></div>

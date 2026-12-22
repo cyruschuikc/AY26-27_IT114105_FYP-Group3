@@ -1,6 +1,6 @@
 <?php
 // teacher_nav.php
-// $active 可选值：dashboard / projects / teams / students / review / files / announcements / profile
+// $active 可选值：dashboard / projects / courses / teams / students / review / assessments / quizzes / files / messages / announcements / profile
 
 if (!isset($active)) { $active = ''; }
 
@@ -207,6 +207,13 @@ $avatarBg = $avatarPalette[abs(crc32($teacherName)) % count($avatarPalette)];
             </svg>
             <span class="nav-label">Projects</span>
         </a>
+        <a href="teacher_courses.php" class="item <?= $active==='courses'?'active':'' ?>" title="Courses" aria-label="Courses">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m3 8 9-4 9 4-9 4z"></path>
+                <path d="M7 10.5V16l5 2 5-2v-5.5"></path>
+            </svg>
+            <span class="nav-label">Courses</span>
+        </a>
         <a href="teacher_teams.php" class="item <?= $active==='teams'?'active':'' ?>" title="Teams" aria-label="Teams">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
@@ -247,6 +254,16 @@ $avatarBg = $avatarPalette[abs(crc32($teacherName)) % count($avatarPalette)];
                 <path d="m3 6 5-3 5 5 6-5"></path>
             </svg>
             <span class="nav-label">Assessments</span>
+        </a>
+        <a href="teacher_quizzes.php"
+           class="item quizzes-nav-item <?= $active==='quizzes'?'active':'' ?>"
+           title="Quizzes"
+           aria-label="Quizzes">
+            <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="3" width="16" height="18" rx="3"></rect>
+                <path d="M8 8h8M8 12h5M8 16h3"></path>
+            </svg>
+            <span class="nav-label">Quizzes</span>
         </a>
         <a href="teacher_files.php" class="item <?= $active==='files'?'active':'' ?>" title="Files" aria-label="Files">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">

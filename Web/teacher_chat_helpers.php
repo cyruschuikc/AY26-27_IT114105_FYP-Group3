@@ -181,9 +181,62 @@ if (!function_exists('teacherChatMessages')) {
         mysqli_stmt_execute($stmt);
         $rs = mysqli_stmt_get_result($stmt);
         while ($row = mysqli_fetch_assoc($rs)) {
+            $row['attachments'] = array();
             $messages[] = $row;
         }
         mysqli_stmt_close($stmt);
+
+        if (count($messages) > 0) {
+            $messageIndexes = array();
+            $messageIds = array();
+            foreach ($messages as $index => $message) {
+                $messageId = (int) $message['id'];
+                $messageIndexes[$messageId] = $index;
+                $messageIds[] = $messageId;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($messageIds), '?'));
+            $types = str_repeat('i', count($messageIds));
+            $attachmentStmt = mysqli_prepare($conn, "
+                SELECT
+                    cmf.message_id,
+                    f.id,
+                    f.file_name,
+                    f.file_size,
+                    f.file_type
+                FROM `chat_message_files` cmf
+                INNER JOIN `files` f ON f.id = cmf.file_id
+                WHERE cmf.message_id IN ($placeholders)
+                ORDER BY cmf.id ASC
+            ");
+            mysqli_stmt_bind_param($attachmentStmt, $types, ...$messageIds);
+            mysqli_stmt_execute($attachmentStmt);
+            $attachmentResult = mysqli_stmt_get_result($attachmentStmt);
+            while ($attachment = mysqli_fetch_assoc($attachmentResult)) {
+                $messageId = (int) $attachment['message_id'];
+                if (!isset($messageIndexes[$messageId])) {
+                    continue;
+                }
+                $messages[$messageIndexes[$messageId]]['attachments'][] = array(
+                    'id' => (int) $attachment['id'],
+                    'file_name' => $attachment['file_name'],
+                    'file_size' => $attachment['file_size'],
+                    'file_type' => $attachment['file_type'],
+                );
+            }
+            mysqli_stmt_close($attachmentStmt);
+        }
+
+        foreach ($messages as $index => $message) {
+            if (count($message['attachments']) === 0 && !empty($message['attachment_id'])) {
+                $messages[$index]['attachments'][] = array(
+                    'id' => (int) $message['attachment_id'],
+                    'file_name' => isset($message['attachment_name']) ? $message['attachment_name'] : '',
+                    'file_size' => isset($message['attachment_size']) ? $message['attachment_size'] : '',
+                    'file_type' => isset($message['attachment_type']) ? $message['attachment_type'] : '',
+                );
+            }
+        }
 
         return $messages;
     }
@@ -256,5 +309,52 @@ if (!function_exists('teacherChatAvatarBg')) {
     function teacherChatAvatarBg($name, $palette)
     {
         return $palette[abs(crc32((string) $name)) % count($palette)];
+    }
+}
+
+if (!function_exists('teacherChatAttachmentMeta')) {
+    function teacherChatAttachmentMeta($fileName, $fileType = '')
+    {
+        $extension = strtolower(pathinfo((string) $fileName, PATHINFO_EXTENSION));
+        if ($extension === '') {
+            $extension = strtolower(trim((string) $fileType));
+        }
+
+        $groups = array(
+            'pdf' => array('pdf'),
+            'word' => array('doc', 'docx', 'odt', 'rtf'),
+            'sheet' => array('xls', 'xlsx', 'csv', 'ods'),
+            'slides' => array('ppt', 'pptx', 'odp'),
+            'archive' => array('zip', 'rar', '7z', 'tar', 'gz'),
+            'code' => array('sql', 'ipynb', 'fig', 'json', 'xml', 'php', 'js', 'css', 'html'),
+            'text' => array('txt', 'md', 'log'),
+            'image' => array('png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg'),
+        );
+
+        $kind = 'file';
+        foreach ($groups as $group => $extensions) {
+            if (in_array($extension, $extensions, true)) {
+                $kind = $group;
+                break;
+            }
+        }
+
+        $labels = array(
+            'pdf' => 'PDF',
+            'word' => 'DOC',
+            'sheet' => 'XLS',
+            'slides' => 'PPT',
+            'archive' => 'ZIP',
+            'code' => 'CODE',
+            'text' => 'TXT',
+            'image' => 'IMG',
+            'file' => 'FILE',
+        );
+
+        return array(
+            'kind' => $kind,
+            'label' => $labels[$kind],
+            'extension' => strtoupper($extension),
+        );
     }
 }

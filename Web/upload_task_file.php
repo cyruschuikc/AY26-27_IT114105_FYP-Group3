@@ -97,56 +97,40 @@ if (!$task) {
     exit;
 }
 
-// 檔案檢查
-if (!isset($_FILES['taskFile']) || $_FILES['taskFile']['error'] !== UPLOAD_ERR_OK) {
-    header('Location: student_task.php?group_id=' . $groupID . '&msg=nofile');
-    exit;
-}
-
-$file     = $_FILES['taskFile'];
-$origName = $file['name'];
-$fileSize = $file['size'];
-$tmpPath  = $file['tmp_name'];
-
-// 允許嘅 extension
-$allowedExt = array(
-    'pdf', 'doc', 'docx', 'ppt', 'pptx',
-    'xls', 'xlsx', 'png', 'jpg', 'jpeg',
-    'txt', 'zip', 'fig', 'sql', 'ipynb'
+$validation = teamboxUploadValidate(
+    isset($_FILES['taskFile']) ? $_FILES['taskFile'] : null,
+    'standard'
 );
-$ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-
-if (!in_array($ext, $allowedExt, true)) {
-    header('Location: student_task.php?group_id=' . $groupID . '&msg=badext');
+if (!$validation['ok']) {
+    $code = 'uploadfail';
+    if ($validation['code'] === 'missing') {
+        $code = 'nofile';
+    } elseif ($validation['code'] === 'bad_extension') {
+        $code = 'badext';
+    } elseif ($validation['code'] === 'too_large') {
+        $code = 'toobig';
+    }
+    header('Location: student_task.php?group_id=' . $groupID . '&msg=' . $code);
     exit;
 }
+
+$origName = $validation['file_name'];
+$fileSize = $validation['size'];
+$tmpPath  = $validation['tmp_name'];
+$ext      = $validation['extension'];
 
 // =========================================================
 // 上傳目錄（統一用 uploads/chat_files/）
 // =========================================================
 $uploadDir = __DIR__ . '/uploads/chat_files/';
-if (!is_dir($uploadDir)) {
-    mkdir($uploadDir, 0777, true);
-}
-
-$storedName = 'task' . $taskID . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-$targetPath = $uploadDir . $storedName;
-
-if (!move_uploaded_file($tmpPath, $targetPath)) {
+$stored = teamboxUploadStoreFile($tmpPath, $uploadDir, 'task_' . $taskID, $ext);
+if (!$stored['ok']) {
     header('Location: student_task.php?group_id=' . $groupID . '&msg=uploadfail');
     exit;
 }
-
-// 格式化 size
-if (!function_exists('formatBytes')) {
-    function formatBytes($bytes) {
-        if ($bytes < 1024)               return $bytes . ' B';
-        if ($bytes < 1024 * 1024)        return round($bytes / 1024, 1) . ' KB';
-        if ($bytes < 1024 * 1024 * 1024) return round($bytes / 1024 / 1024, 1) . ' MB';
-        return round($bytes / 1024 / 1024 / 1024, 2) . ' GB';
-    }
-}
-$sizeText = formatBytes($fileSize);
+$storedName = $stored['stored_name'];
+$targetPath = $stored['path'];
+$sizeText = teamboxUploadFormatBytes($fileSize);
 $fileType = strtoupper($ext);
 
 // =========================================================

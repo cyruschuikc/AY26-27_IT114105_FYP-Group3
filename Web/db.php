@@ -1,6 +1,10 @@
 <?php
 // db.php
 
+require_once __DIR__ . '/csrf.php';
+teamboxCsrfStart();
+require_once __DIR__ . '/upload_helpers.php';
+
 // Database credentials come from environment variables (Railway injects these).
 // Local XAMPP defaults are kept as fallbacks so development still works.
 $hostname = getenv('MYSQLHOST') ?: '127.0.0.1';

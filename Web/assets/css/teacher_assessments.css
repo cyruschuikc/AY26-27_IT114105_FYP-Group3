@@ -213,43 +213,38 @@
     font-weight: 600;
 }
 
-.assessment-score-grid {
+.assessment-score-summary {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1px;
-    background: var(--line);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: 3px 12px;
+    padding: 16px 18px;
+    border-top: 1px solid var(--line);
 }
-
-.assessment-score-field {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px;
-    background: var(--surface-solid);
-}
-
-.assessment-dimension {
-    min-height: 32px;
-    color: var(--ink);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.35;
-}
-
-.assessment-peer-value {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
+.assessment-score-summary > span {
     color: var(--muted);
     font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
 }
-
-.assessment-peer-value strong {
+.assessment-score-summary > strong {
     color: var(--ink);
-    font-size: 18px;
+    font-size: 28px;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
+}
+.assessment-score-summary > strong small {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+.assessment-score-summary > p {
+    grid-column: 1 / -1;
+    margin: 5px 0 0;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
 }
 
 .assessment-review-detail {
@@ -317,6 +312,16 @@
 .assessment-review-table th:first-child,
 .assessment-review-table td:first-child {
     text-align: left;
+}
+.assessment-review-table th:nth-child(3),
+.assessment-review-table td:nth-child(3) {
+    min-width: 220px;
+    text-align: left;
+}
+.assessment-review-comment {
+    line-height: 1.5;
+    white-space: normal;
+    word-break: break-word;
 }
 
 .assessment-review-table th {

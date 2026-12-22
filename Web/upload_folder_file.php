@@ -26,46 +26,46 @@ mysqli_stmt_execute($stmt);
 $access = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 mysqli_stmt_close($stmt);
 
-if (!$access || !isset($_FILES['folderFile']) || $_FILES['folderFile']['error'] !== UPLOAD_ERR_OK) {
+if (!$access) {
     header('Location: student_files.php?group_id=' . $groupID . '&msg=uploadfail');
     exit;
 }
 
-$allowed = array(
-    'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx',
-    'png', 'jpg', 'jpeg', 'txt', 'zip', 'fig', 'sql', 'ipynb'
+$validation = teamboxUploadValidate(
+    isset($_FILES['folderFile']) ? $_FILES['folderFile'] : null,
+    'standard'
 );
-$originalName = basename($_FILES['folderFile']['name']);
-$extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-
-if (!in_array($extension, $allowed, true)) {
-    header('Location: student_files.php?group_id=' . $groupID . '&msg=badext');
+if (!$validation['ok']) {
+    $code = 'uploadfail';
+    if ($validation['code'] === 'missing') {
+        $code = 'nofile';
+    } elseif ($validation['code'] === 'bad_extension') {
+        $code = 'badext';
+    } elseif ($validation['code'] === 'too_large') {
+        $code = 'toobig';
+    }
+    header('Location: student_files.php?group_id=' . $groupID . '&msg=' . $code);
     exit;
 }
 
+$originalName = $validation['file_name'];
+$extension = $validation['extension'];
 $uploadDirectory = __DIR__ . '/uploads/chat_files/';
-if (!is_dir($uploadDirectory)) {
-    @mkdir($uploadDirectory, 0775, true);
-}
-
-$storedName = 'folder_' . $folderID . '_' . str_replace('.', '', uniqid('', true));
-if ($extension !== '') {
-    $storedName .= '.' . $extension;
-}
-
-if (!move_uploaded_file($_FILES['folderFile']['tmp_name'], $uploadDirectory . $storedName)) {
+$stored = teamboxUploadStoreFile(
+    $validation['tmp_name'],
+    $uploadDirectory,
+    'folder_' . $folderID,
+    $extension
+);
+if (!$stored['ok']) {
     header('Location: student_files.php?group_id=' . $groupID . '&msg=uploadfail');
     exit;
 }
+$storedName = $stored['stored_name'];
+$storedPath = $stored['path'];
 
-$bytes = (int)$_FILES['folderFile']['size'];
-if ($bytes >= 1024 * 1024) {
-    $fileSize = round($bytes / 1024 / 1024, 2) . ' MB';
-} elseif ($bytes >= 1024) {
-    $fileSize = round($bytes / 1024, 2) . ' KB';
-} else {
-    $fileSize = $bytes . ' B';
-}
+$bytes = $validation['size'];
+$fileSize = teamboxUploadFormatBytes($bytes);
 $fileType = strtoupper($extension ?: 'FILE');
 $studentID = (int)$access['student_id'];
 $projectID = (int)$access['project_id'];
@@ -94,7 +94,7 @@ $ok = mysqli_stmt_affected_rows($stmt) > 0;
 mysqli_stmt_close($stmt);
 
 if (!$ok) {
-    @unlink($uploadDirectory . $storedName);
+    @unlink($storedPath);
 }
 
 header(

@@ -804,9 +804,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // New uploads
             if (isset($_FILES['attachments']) && is_array($_FILES['attachments']['name'])) {
-                $allowedExt = array('pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'zip', 'png', 'jpg', 'jpeg');
-                $maxBytes   = 5 * 1024 * 1024;
-                $count      = count($_FILES['attachments']['name']);
+                $count = count($_FILES['attachments']['name']);
 
                 $insAtt = mysqli_prepare($conn, "
                     INSERT INTO `project_attachments`
@@ -818,35 +816,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ((int) $_FILES['attachments']['error'][$i] === UPLOAD_ERR_NO_FILE) {
                         continue;
                     }
-                    if ((int) $_FILES['attachments']['error'][$i] !== UPLOAD_ERR_OK) {
-                        $errors[] = 'Attachment "' . $_FILES['attachments']['name'][$i] . '" could not be uploaded.';
+                    $validation = teamboxUploadValidate(array(
+                        'name' => $_FILES['attachments']['name'][$i],
+                        'type' => isset($_FILES['attachments']['type'][$i]) ? $_FILES['attachments']['type'][$i] : '',
+                        'tmp_name' => isset($_FILES['attachments']['tmp_name'][$i]) ? $_FILES['attachments']['tmp_name'][$i] : '',
+                        'error' => $_FILES['attachments']['error'][$i],
+                        'size' => isset($_FILES['attachments']['size'][$i]) ? $_FILES['attachments']['size'][$i] : 0,
+                    ), 'standard');
+                    if (!$validation['ok']) {
+                        $errors[] = $validation['message'];
                         continue;
                     }
 
-                    $origName = $_FILES['attachments']['name'][$i];
-                    $tmpPath  = $_FILES['attachments']['tmp_name'][$i];
-                    $size     = (int) $_FILES['attachments']['size'][$i];
-                    $ext      = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-
-                    if ($size > $maxBytes) {
-                        $errors[] = 'Attachment "' . $origName . '" is larger than 5 MB.';
+                    $origName = $validation['file_name'];
+                    $ext = $validation['extension'];
+                    $storedUpload = teamboxUploadStoreFile(
+                        $validation['tmp_name'],
+                        $uploadDir,
+                        'project_' . $projectId,
+                        $ext
+                    );
+                    if (!$storedUpload['ok']) {
+                        $errors[] = $storedUpload['message'];
                         continue;
                     }
-                    if (!in_array($ext, $allowedExt, true)) {
-                        $errors[] = 'Attachment "' . $origName . '" has a file type that is not allowed.';
-                        continue;
-                    }
-
-                    $storedName = 'project_' . $projectId . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
-                    $targetPath = $uploadDir . '/' . $storedName;
-
-                    if (!move_uploaded_file($tmpPath, $targetPath)) {
-                        $errors[] = 'Could not save attachment "' . $origName . '".';
-                        continue;
-                    }
+                    $storedName = $storedUpload['stored_name'];
+                    $targetPath = $storedUpload['path'];
 
                     $displayName = $origName;
-                    $sizeLabel   = formatBytes($size);
+                    $sizeLabel   = teamboxUploadFormatBytes($validation['size']);
                     $mimeType    = function_exists('mime_content_type') ? @mime_content_type($targetPath) : $ext;
 
                     mysqli_stmt_bind_param(
@@ -1309,8 +1307,8 @@ $pageTitle = $isEdit ? 'Edit Project' : ($isDuplicate ? 'Duplicate Project' : 'C
 
                         <div class="pf-field full">
                             <label for="attachments">Project attachments</label>
-                            <input type="file" id="attachments" name="attachments[]" multiple>
-                            <span class="pf-help">PDF, Office, text, ZIP and images up to 5 MB each.</span>
+                            <input type="file" id="attachments" name="attachments[]" multiple accept="<?= htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8') ?>">
+                            <span class="pf-help">PDF, Office, text, ZIP, images and project files up to <?= htmlspecialchars(teamboxUploadProfile('standard')['max_label'], ENT_QUOTES, 'UTF-8') ?> each.</span>
                         </div>
                     </div>
                 </div>

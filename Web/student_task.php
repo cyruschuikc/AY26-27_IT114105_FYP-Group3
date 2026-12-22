@@ -152,11 +152,15 @@ if (isset($_GET['msg'])) {
             $flashType = 'error';
             break;
         case 'badext':
-            $flashMsg  = 'File type not allowed.';
+            $flashMsg  = 'File type is not allowed.';
+            $flashType = 'error';
+            break;
+        case 'toobig':
+            $flashMsg  = 'Each file must be ' . teamboxUploadProfile('standard')['max_label'] . ' or smaller.';
             $flashType = 'error';
             break;
         case 'uploadfail':
-            $flashMsg  = 'Upload failed. Please try again.';
+            $flashMsg  = 'The selected file could not be uploaded.';
             $flashType = 'error';
             break;
         case 'error':
@@ -587,30 +591,25 @@ if (isset($_POST['logContribution']) && $myGroup) {
     $date  = trim(isset($_POST['contributionDate']) ? $_POST['contributionDate'] : '');
     $notes = trim(isset($_POST['contributionNotes']) ? $_POST['contributionNotes'] : '');
 
-    $allowedExtensions = array('pdf','doc','docx','ppt','pptx','xls','xlsx','png','jpg','jpeg','txt','zip','fig','sql','ipynb');
     $hasFile = isset($_FILES['contributionFile'])
             && isset($_FILES['contributionFile']['error'])
             && $_FILES['contributionFile']['error'] !== UPLOAD_ERR_NO_FILE;
+    $uploadValidation = $hasFile
+            ? teamboxUploadValidate($_FILES['contributionFile'], 'standard')
+            : null;
 
     if ($title === '' || $type === '' || $date === '') {
         $flashMsg = 'Please fill in all required contribution fields.';
         $flashType = 'error';
-    } elseif ($hasFile && $_FILES['contributionFile']['error'] !== UPLOAD_ERR_OK) {
-        $flashMsg = 'The attachment could not be uploaded.';
+    } elseif ($hasFile && !$uploadValidation['ok']) {
+        $flashMsg = $uploadValidation['message'];
         $flashType = 'error';
     } else {
         $originalName = '';
         $extension = '';
         if ($hasFile) {
-            $originalName = basename($_FILES['contributionFile']['name']);
-            $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-            if (!in_array($extension, $allowedExtensions, true)) {
-                $flashMsg = 'File type not allowed.';
-                $flashType = 'error';
-            } elseif ((int)$_FILES['contributionFile']['size'] > 10 * 1024 * 1024) {
-                $flashMsg = 'The attachment must not exceed 10 MB.';
-                $flashType = 'error';
-            }
+            $originalName = $uploadValidation['file_name'];
+            $extension = $uploadValidation['extension'];
         }
 
         if ($flashMsg === '') {
@@ -632,19 +631,19 @@ if (isset($_POST['logContribution']) && $myGroup) {
 
                 if ($hasFile) {
                     $uploadDir = __DIR__ . '/uploads/chat_files/';
-                    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true)) {
-                        throw new Exception('Cannot create upload directory.');
+                    $storedUpload = teamboxUploadStoreFile(
+                        $uploadValidation['tmp_name'],
+                        $uploadDir,
+                        'contribution_' . $contributionID,
+                        $extension
+                    );
+                    if (!$storedUpload['ok']) {
+                        throw new Exception($storedUpload['message']);
                     }
-                    $storedName = 'contribution_' . $contributionID . '_' . (function_exists('random_bytes') ? bin2hex(random_bytes(8)) : str_replace('.', '', uniqid('', true))) . '.' . $extension;
-                    $savedPath = $uploadDir . $storedName;
-                    if (!move_uploaded_file($_FILES['contributionFile']['tmp_name'], $savedPath)) {
-                        throw new Exception('Cannot save uploaded file.');
-                    }
+                    $storedName = $storedUpload['stored_name'];
+                    $savedPath = $storedUpload['path'];
 
-                    $bytes = (int)$_FILES['contributionFile']['size'];
-                    $fileSize = $bytes >= 1048576
-                            ? round($bytes / 1048576, 2) . ' MB'
-                            : round($bytes / 1024, 2) . ' KB';
+                    $fileSize = teamboxUploadFormatBytes($uploadValidation['size']);
                     $fileType = strtoupper($extension);
                     $projectID = (int)$myGroup['project_id'];
 
@@ -864,33 +863,40 @@ if ($myGroup && isset($_POST['uploadMilestoneFile'])) {
     mysqli_stmt_execute($stmt);
     $validMilestone = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
     mysqli_stmt_close($stmt);
-    if (!$validMilestone || !isset($_FILES['milestoneFile']) || $_FILES['milestoneFile']['error'] !== UPLOAD_ERR_OK) {
+    $uploadValidation = $validMilestone
+            ? teamboxUploadValidate(
+                isset($_FILES['milestoneFile']) ? $_FILES['milestoneFile'] : null,
+                'standard'
+            )
+            : null;
+    if (!$validMilestone) {
         $flashMsg = 'Please choose a valid milestone file.'; $flashType = 'error';
+    } elseif (!$uploadValidation['ok']) {
+        $flashMsg = $uploadValidation['message']; $flashType = 'error';
     } else {
-        $allowed = array('pdf','doc','docx','ppt','pptx','xls','xlsx','zip','png','jpg','jpeg','txt','sql','ipynb');
-        $original = basename($_FILES['milestoneFile']['name']);
-        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
-        if (!in_array($ext, $allowed, true) || (int)$_FILES['milestoneFile']['size'] > 20 * 1024 * 1024) {
-            $flashMsg = 'File type is not allowed or exceeds 20 MB.'; $flashType = 'error';
-        } else {
-            $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submissions` (milestone_id, project_id, group_id, status) VALUES (?, ?, ?, 'Draft') ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
-            mysqli_stmt_bind_param($stmt, "iii", $milestoneID, $projectID, $activeGroupID);
-            mysqli_stmt_execute($stmt);
-            $submissionID = (int)mysqli_insert_id($conn);
-            mysqli_stmt_close($stmt);
-            $dir = __DIR__ . '/uploads/milestone_submissions/';
-            if (!is_dir($dir)) @mkdir($dir, 0775, true);
-            $stored = 'milestone_' . $submissionID . '_' . str_replace('.', '', uniqid('', true)) . '.' . $ext;
-            if (move_uploaded_file($_FILES['milestoneFile']['tmp_name'], $dir . $stored)) {
-                $bytes = (int)$_FILES['milestoneFile']['size'];
-                $size = $bytes >= 1048576 ? round($bytes/1048576,2).' MB' : round($bytes/1024,2).' KB';
-                $type = strtoupper($ext);
-                $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submission_files` (submission_id, uploader_id, file_name, stored_name, file_size, file_type) VALUES (?, ?, ?, ?, ?, ?)");
-                mysqli_stmt_bind_param($stmt, "iissss", $submissionID, $studentID, $original, $stored, $size, $type);
-                mysqli_stmt_execute($stmt); mysqli_stmt_close($stmt);
-                $flashMsg = 'Milestone file uploaded.'; $flashType = 'success';
-            } else { $flashMsg = 'Could not save milestone file.'; $flashType = 'error'; }
-        }
+        $original = $uploadValidation['file_name'];
+        $ext = $uploadValidation['extension'];
+        $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submissions` (milestone_id, project_id, group_id, status) VALUES (?, ?, ?, 'Draft') ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
+        mysqli_stmt_bind_param($stmt, "iii", $milestoneID, $projectID, $activeGroupID);
+        mysqli_stmt_execute($stmt);
+        $submissionID = (int)mysqli_insert_id($conn);
+        mysqli_stmt_close($stmt);
+        $dir = __DIR__ . '/uploads/milestone_submissions/';
+        $storedUpload = teamboxUploadStoreFile(
+            $uploadValidation['tmp_name'],
+            $dir,
+            'milestone_' . $submissionID,
+            $ext
+        );
+        if ($storedUpload['ok']) {
+            $stored = $storedUpload['stored_name'];
+            $size = teamboxUploadFormatBytes($uploadValidation['size']);
+            $type = strtoupper($ext);
+            $stmt = mysqli_prepare($conn, "INSERT INTO `milestone_submission_files` (submission_id, uploader_id, file_name, stored_name, file_size, file_type) VALUES (?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, "iissss", $submissionID, $studentID, $original, $stored, $size, $type);
+            mysqli_stmt_execute($stmt); mysqli_stmt_close($stmt);
+            $flashMsg = 'Milestone file uploaded.'; $flashType = 'success';
+        } else { $flashMsg = $storedUpload['message']; $flashType = 'error'; }
     }
 }
 if ($myGroup && isset($_POST['deleteMilestoneFile'])) {
@@ -2731,11 +2737,11 @@ if (!function_exists('timeAgo')) {
 
                 <div class="task-files" style="margin-top:0; margin-bottom:19px;">
                     <div class="task-files-head">
-                        <h4>Attached File <span class="muted small">(optional, maximum 10 MB)</span></h4>
+                        <h4>Attached File <span class="muted small">(optional, maximum <?php echo htmlspecialchars(teamboxUploadProfile('standard')['max_label'], ENT_QUOTES, 'UTF-8'); ?>)</span></h4>
                         <label class="upload-btn" for="contributionFile">+ Choose File</label>
                     </div>
                     <input type="file" id="contributionFile" name="contributionFile"
-                           accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip,.fig,.sql,.ipynb"
+                           accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>"
                            style="position:absolute;left:-9999px;">
                     <p id="contributionFileName" class="muted small">No file selected.</p>
                 </div>
@@ -2766,7 +2772,7 @@ if (!function_exists('timeAgo')) {
                         <?php if (count($msFiles)>0): ?><ul class="milestone-file-list"><?php foreach($msFiles as $mf): ?><li><a class="milestone-file-link" href="student_task.php?group_id=<?php echo $activeGroupID; ?>&downloadMilestoneFile=<?php echo (int)$mf['id']; ?>"><?php echo htmlspecialchars($mf['file_name']); ?></a><span class="milestone-file-meta"><?php echo htmlspecialchars($mf['file_size']); ?> · <?php echo date('d M Y H:i',strtotime($mf['uploaded_at'])); ?></span><?php if (!$submitted): ?><form method="post" class="milestone-delete-form" onsubmit="return confirm('Delete this milestone file?');"><input type="hidden" name="milestoneFileID" value="<?php echo (int)$mf['id']; ?>"><button type="submit" name="deleteMilestoneFile" class="milestone-delete-btn" title="Delete file">−</button></form><?php endif; ?></li><?php endforeach; ?></ul><?php endif; ?>
                         <div class="milestone-actions">
                             <?php if (!$submitted): ?>
-                                <form method="post" enctype="multipart/form-data" class="milestone-instant-upload"><input type="hidden" name="milestoneID" value="<?php echo (int)$pm['id']; ?>"><input type="hidden" name="uploadMilestoneFile" value="1"><label class="upload-btn">Upload File<input type="file" name="milestoneFile" required onchange="if(this.files.length){this.form.submit();}"></label></form><button type="button" class="milestone-task-btn" data-milestone-id="<?php echo (int)$pm['id']; ?>" data-milestone-name="<?php echo htmlspecialchars($pm['name'], ENT_QUOTES, 'UTF-8'); ?>">Add Completed Task</button>
+                                <form method="post" enctype="multipart/form-data" class="milestone-instant-upload"><input type="hidden" name="milestoneID" value="<?php echo (int)$pm['id']; ?>"><input type="hidden" name="uploadMilestoneFile" value="1"><label class="upload-btn">Upload File<input type="file" name="milestoneFile" accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>" required onchange="if(this.files.length){this.form.submit();}"></label></form><button type="button" class="milestone-task-btn" data-milestone-id="<?php echo (int)$pm['id']; ?>" data-milestone-name="<?php echo htmlspecialchars($pm['name'], ENT_QUOTES, 'UTF-8'); ?>">Add Completed Task</button>
                                 <form method="post" style="margin-left:auto;" onsubmit="return confirm('Submit this milestone to the teacher?');"><input type="hidden" name="milestoneID" value="<?php echo (int)$pm['id']; ?>"><button class="milestone-submit-btn" type="submit" name="submitMilestone" <?php echo count($msFiles)===0?'disabled':''; ?>>Submission to Teacher</button></form>
                             <?php else: ?><span class="muted">Submitted <?php echo $pm['submitted_at']?date('d M Y H:i',strtotime($pm['submitted_at'])):''; ?>. Files are locked.</span><?php endif; ?>
                         </div>
@@ -2906,7 +2912,7 @@ if (!function_exists('timeAgo')) {
                                             + Upload File
                                             <input type="file" name="taskFile"
                                                    onchange="this.form.submit()"
-                                                   accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip,.fig,.sql,.ipynb">
+                                                   accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>">
                                         </label>
                                     </form>
                                 <?php elseif ($isCompleted): ?>

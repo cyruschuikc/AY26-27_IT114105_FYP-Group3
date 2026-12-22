@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/assessment_helpers.php';
 /** @var mysqli $conn */
 
 if (!isset($_SESSION['userID'])) {
@@ -71,6 +72,7 @@ $stmt = mysqli_prepare($conn, "
         p.name AS project_name,
         p.status AS project_status,
         p.period_end,
+        p.completed_at,
         p.progress,
         c.code AS course_code
     FROM `group_members` gm
@@ -112,17 +114,17 @@ $windowEnd = null;
 $allSubmitted = false;
 
 if ($myGroup) {
-    $projectEnd = !empty($myGroup['period_end']) ? strtotime($myGroup['period_end'] . ' 23:59:59') : false;
-    $isProjectCompleted = $myGroup['project_status'] === 'Completed'
-            || (int)$myGroup['progress'] >= 100
-            || ($projectEnd !== false && time() > $projectEnd);
-
-    if ($projectEnd !== false) {
-        $windowEnd = strtotime('+7 days', $projectEnd);
-    }
-
-    // During the project students can save and edit. After completion, they have seven days to submit.
-    $isWindowOpen = !$isProjectCompleted || $windowEnd === null || time() <= $windowEnd;
+    $projectID = (int)$myGroup['project_id'];
+    $completionState = teamboxAssessmentCompletionState(
+            $conn,
+            $projectID,
+            $myGroup['project_status'],
+            $myGroup['progress']
+    );
+    $isProjectCompleted = $completionState['is_project_completed'];
+    $assessmentWindow = teamboxAssessmentWindow($isProjectCompleted, $myGroup['completed_at']);
+    $windowEnd = $assessmentWindow['ends_at'];
+    $isWindowOpen = $assessmentWindow['is_open'];
 
     $stmt = mysqli_prepare($conn, "
         SELECT s.id AS student_id, s.student_number, u.username, gm.role
@@ -140,7 +142,6 @@ if ($myGroup) {
     }
     mysqli_stmt_close($stmt);
 
-    $projectID = (int)$myGroup['project_id'];
     $stmt = mysqli_prepare($conn, "
         SELECT reviewee_student_id, score, comment, is_submitted, submitted_at
         FROM `peer_assessment_scores`
@@ -161,7 +162,7 @@ if ($myGroup) {
             break;
         }
     }
-    $isLocked = $allSubmitted || ($isProjectCompleted && !$isWindowOpen);
+    $isLocked = $allSubmitted || !$isProjectCompleted || !$isWindowOpen;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $myGroup) {
@@ -169,14 +170,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $myGroup) {
     $action = isset($_POST['assessmentAction']) ? $_POST['assessmentAction'] : 'save';
     $submitNow = $action === 'submit';
 
-    if ($isLocked) {
-        $flashMsg = 'This peer assessment is locked.';
-        $flashType = 'error';
-    } elseif ($submitNow && !$isProjectCompleted) {
-        $flashMsg = 'You can submit only after the project is completed. Your draft can still be edited.';
+    if (!$isProjectCompleted) {
+        $flashMsg = 'Peer assessment opens only after the project is Completed at 100% and every milestone is Completed.';
         $flashType = 'error';
     } elseif (!$isWindowOpen) {
-        $flashMsg = 'The submission window closed seven days after the project end date.';
+        $flashMsg = 'The seven-day submission window after project completion has ended.';
+        $flashType = 'error';
+    } elseif ($allSubmitted) {
+        $flashMsg = 'This peer assessment is locked.';
         $flashType = 'error';
     } else {
         $scores = isset($_POST['score']) && is_array($_POST['score']) ? $_POST['score'] : array();
@@ -301,6 +302,7 @@ if (isset($_GET['msg'])) {
         .group-switcher label { font-weight: bold; }
         .group-switcher select { flex: 1; min-width: 260px; height: 45px; padding: 0 13px; border: 2px solid #ccc; border-radius: 8px; }
         .status-note { padding: 16px 18px; margin-bottom: 22px; border-left: 5px solid #245889; background: #eef5fc; border-radius: 8px; line-height: 1.6; }
+        .privacy-note { display: block; margin-top: 8px; color: #4d627a; font-size: 13px; }
         .alert { padding: 14px 18px; margin-bottom: 20px; border-left: 4px solid; border-radius: 8px; }
         .alert-success { color: #176b2c; background: #eaf7ee; border-color: #2e9d4d; }
         .alert-error { color: #a21b1b; background: #fdeeee; border-color: #d32f2f; }
@@ -775,13 +777,19 @@ if (isset($_GET['msg'])) {
             <?php if ($allSubmitted): ?>
                 <strong>Submitted and locked.</strong> You have completed this peer assessment.
             <?php elseif (!$isProjectCompleted): ?>
-                <strong>Draft period:</strong> You can save and change scores throughout the project. Final submission opens when the project is completed.
+                <strong>Not open yet:</strong> Peer assessment opens after the project is Completed at 100% and every milestone is Completed.
+            <?php elseif ($windowEnd === null): ?>
+                <strong>Not open yet:</strong> The project completion time has not been recorded.
+            <?php elseif (!$isWindowOpen): ?>
+                <strong>Closed:</strong> The seven-day assessment period after project completion has ended on <?php echo date('d M Y H:i', $windowEnd); ?>.
             <?php elseif ($isWindowOpen): ?>
-                <strong>Submission period:</strong> The project is completed. You can edit and submit until
-                <?php echo $windowEnd ? date('d M Y H:i', $windowEnd) : 'the submission deadline'; ?>.
+                <strong>Submission period:</strong> The project was completed on
+                <?php echo date('d M Y H:i', strtotime($myGroup['completed_at'])); ?>.
+                You can save drafts and submit until <?php echo date('d M Y H:i', $windowEnd); ?>.
             <?php else: ?>
                 <strong>Closed:</strong> The seven-day assessment period has ended.
             <?php endif; ?>
+            <span class="privacy-note">Your scores and comments are visible only to your teacher. Classmates cannot see who submitted each review.</span>
         </div>
 
         <section class="assessment-panel">
@@ -854,7 +862,7 @@ if (isset($_GET['msg'])) {
                                 name="assessmentAction"
                                 value="submit"
                                 class="submit-btn"
-                                <?php echo (!$isProjectCompleted || !$isWindowOpen || $isLocked) ? 'disabled' : ''; ?>
+                                <?php echo $isLocked ? 'disabled' : ''; ?>
                                 onclick="return confirm('Submit all peer assessments? You cannot edit them afterward.');"
                         >Submit Final Assessment</button>
                     </div>

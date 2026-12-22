@@ -237,8 +237,7 @@ if (isset($_SESSION['teacher_chat_flash'])) {
                                 $roleLabel  = 'Member';
                                 if ($m['sender_role'] === 'teacher')   { $roleLabel = 'Teacher'; }
                                 elseif ($m['sender_role'] === 'leader') { $roleLabel = 'Team Leader'; }
-                                $attachmentExt = strtolower(pathinfo((string) $m['attachment_name'], PATHINFO_EXTENSION));
-                                $isImageAttachment = in_array($attachmentExt, array('png', 'jpg', 'jpeg', 'gif', 'webp'), true);
+                                $messageAttachments = isset($m['attachments']) ? $m['attachments'] : array();
                             ?>
                                 <?php if ($dayKey !== $prevDay): ?>
                                     <div class="day-sep"><span><?= date('d M Y', $msgTs) ?></span></div>
@@ -264,28 +263,44 @@ if (isset($_SESSION['teacher_chat_flash'])) {
                                             <div class="msg-bubble"><?= nl2br(htmlspecialchars($m['content'])) ?></div>
                                         <?php endif; ?>
 
-                                        <?php if (!empty($m['attachment_id'])): ?>
-                                            <?php if ($isImageAttachment): ?>
-                                                <div class="teacher-msg-image">
-                                                    <a href="open_file.php?id=<?= (int) $m['attachment_id'] ?>" target="_blank" rel="noopener">
-                                                        <img src="open_file.php?id=<?= (int) $m['attachment_id'] ?>"
-                                                             alt="<?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>">
-                                                    </a>
-                                                    <div>
-                                                        <a href="download_file.php?id=<?= (int) $m['attachment_id'] ?>">
-                                                            <?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>
+                                        <?php if (count($messageAttachments) > 0): ?>
+                                            <div class="teacher-message-attachments">
+                                                <?php foreach ($messageAttachments as $attachment): ?>
+                                                    <?php
+                                                    $attachmentExt = strtolower(pathinfo((string) $attachment['file_name'], PATHINFO_EXTENSION));
+                                                    $isImageAttachment = in_array($attachmentExt, array('png', 'jpg', 'jpeg', 'gif', 'webp'), true);
+                                                    $attachmentMeta = teacherChatAttachmentMeta($attachment['file_name'], $attachment['file_type']);
+                                                    ?>
+                                                    <?php if ($isImageAttachment): ?>
+                                                        <div class="teacher-msg-image">
+                                                            <a href="open_file.php?id=<?= (int) $attachment['id'] ?>" target="_blank" rel="noopener">
+                                                                <img src="open_file.php?id=<?= (int) $attachment['id'] ?>"
+                                                                     alt="<?= htmlspecialchars($attachment['file_name'] ?: 'Attachment') ?>">
+                                                            </a>
+                                                            <div>
+                                                                <a href="download_file.php?id=<?= (int) $attachment['id'] ?>">
+                                                                    <?= htmlspecialchars($attachment['file_name'] ?: 'Attachment') ?>
+                                                                </a>
+                                                                <span><?= htmlspecialchars($attachment['file_size'] ?: '') ?></span>
+                                                            </div>
+                                                        </div>
+                                                    <?php else: ?>
+                                                        <a class="msg-file-card msg-file-<?= htmlspecialchars($attachmentMeta['kind']) ?>"
+                                                           href="download_file.php?id=<?= (int) $attachment['id'] ?>">
+                                                            <span class="msg-file-icon" aria-hidden="true">
+                                                                <?= htmlspecialchars($attachmentMeta['label']) ?>
+                                                            </span>
+                                                            <span class="msg-file-info">
+                                                                <strong><?= htmlspecialchars($attachment['file_name'] ?: 'Attachment') ?></strong>
+                                                                <small>
+                                                                    <?= htmlspecialchars($attachmentMeta['extension'] ?: $attachmentMeta['label']) ?>
+                                                                    <?= $attachment['file_size'] ? ' · ' . htmlspecialchars($attachment['file_size']) : '' ?>
+                                                                </small>
+                                                            </span>
                                                         </a>
-                                                        <span><?= htmlspecialchars($m['attachment_size'] ?: '') ?></span>
-                                                    </div>
-                                                </div>
-                                            <?php else: ?>
-                                                <a class="msg-attach"
-                                                   href="download_file.php?id=<?= (int) $m['attachment_id'] ?>">
-                                                    <?= htmlspecialchars($m['attachment_type'] ?: 'FILE') ?>
-                                                    · <?= htmlspecialchars($m['attachment_name'] ?: 'Attachment') ?>
-                                                    <?= $m['attachment_size'] ? ' · ' . htmlspecialchars($m['attachment_size']) : '' ?>
-                                                </a>
-                                            <?php endif; ?>
+                                                    <?php endif; ?>
+                                                <?php endforeach; ?>
+                                            </div>
                                         <?php endif; ?>
 
                                         <div class="msg-time"><?= date('H:i', $msgTs) ?></div>
@@ -317,9 +332,10 @@ if (isset($_SESSION['teacher_chat_flash'])) {
                                         aria-label="Upload file">+</button>
                                 <input type="file"
                                        id="teacherChatFile"
-                                       name="chatFile"
+                                       name="chatFiles[]"
+                                       multiple
                                        hidden
-                                       accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.gif,.webp,.txt,.zip,.fig,.sql,.ipynb">
+                                       accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>">
                                 <textarea id="messageInput" name="content" maxlength="1000" rows="1"
                                           placeholder="Message <?= htmlspecialchars($activeGroup['name']) ?>..."></textarea>
                                 <button type="button"
@@ -329,10 +345,7 @@ if (isset($_SESSION['teacher_chat_flash'])) {
                                         aria-label="Insert emoji">😊</button>
                                 <button type="submit" class="chat-send" id="sendButton" disabled>Send</button>
                             </div>
-                            <div class="teacher-selected-file" id="teacherSelectedFile" hidden>
-                                <span class="teacher-selected-file-name" id="teacherSelectedFileName"></span>
-                                <button type="button" id="teacherClearFile" aria-label="Remove selected file">✕</button>
-                            </div>
+                            <div class="teacher-selected-files" id="teacherSelectedFiles" hidden></div>
                             <div class="teacher-emoji-picker" id="teacherEmojiPicker" hidden>
                                 <div class="teacher-emoji-picker-head">
                                     <span>Emojis</span>
@@ -368,9 +381,8 @@ if (isset($_SESSION['teacher_chat_flash'])) {
     var form = document.getElementById('teacherChatForm');
     var fileInput = document.getElementById('teacherChatFile');
     var attachButton = document.getElementById('teacherAttachButton');
-    var selectedFile = document.getElementById('teacherSelectedFile');
-    var selectedFileName = document.getElementById('teacherSelectedFileName');
-    var clearFileButton = document.getElementById('teacherClearFile');
+    var selectedFiles = document.getElementById('teacherSelectedFiles');
+    var selectedFilesStore = [];
     var groupId = <?= (int) $activeGroupId ?>;
     var lastId  = <?= (int) $lastMessageId ?>;
     var lastDay = '<?= $messages ? date('Y-m-d', strtotime(end($messages)['created_at'])) : '' ?>';
@@ -430,42 +442,76 @@ if (isset($_SESSION['teacher_chat_flash'])) {
             body.appendChild(bubble);
         }
 
-        if (m.attachment_id) {
-            var extension = (m.attachment_name || '').split('.').pop().toLowerCase();
-            var isImage = ['png', 'jpg', 'jpeg', 'gif', 'webp'].indexOf(extension) !== -1;
+        var attachments = Array.isArray(m.attachments) ? m.attachments.slice() : [];
+        if (attachments.length === 0 && m.attachment_id) {
+            attachments.push({
+                id: m.attachment_id,
+                name: m.attachment_name || 'Attachment',
+                size: m.attachment_size || '',
+                type: m.attachment_type || '',
+                kind: m.attachment_kind || 'file',
+                label: m.attachment_label || 'FILE'
+            });
+        }
 
-            if (isImage) {
-                var imageWrap = document.createElement('div');
-                imageWrap.className = 'teacher-msg-image';
-                var imageLink = document.createElement('a');
-                imageLink.href = 'open_file.php?id=' + m.attachment_id;
-                imageLink.target = '_blank';
-                imageLink.rel = 'noopener';
-                var image = document.createElement('img');
-                image.src = 'open_file.php?id=' + m.attachment_id;
-                image.alt = m.attachment_name || 'Attachment';
-                imageLink.appendChild(image);
-                imageWrap.appendChild(imageLink);
+        if (attachments.length > 0) {
+            var attachmentList = document.createElement('div');
+            attachmentList.className = 'teacher-message-attachments';
 
-                var imageMeta = document.createElement('div');
-                var downloadLink = document.createElement('a');
-                downloadLink.href = 'download_file.php?id=' + m.attachment_id;
-                downloadLink.textContent = m.attachment_name || 'Attachment';
-                var imageSize = document.createElement('span');
-                imageSize.textContent = m.attachment_size || '';
-                imageMeta.appendChild(downloadLink);
-                imageMeta.appendChild(imageSize);
-                imageWrap.appendChild(imageMeta);
-                body.appendChild(imageWrap);
-            } else {
-                var link = document.createElement('a');
-                link.className = 'msg-attach';
-                link.href = 'download_file.php?id=' + m.attachment_id;
-                link.textContent = (m.attachment_type || 'FILE') + ' · '
-                    + (m.attachment_name || 'Attachment')
-                    + (m.attachment_size ? ' · ' + m.attachment_size : '');
-                body.appendChild(link);
-            }
+            attachments.forEach(function (attachment) {
+                var extension = (attachment.name || '').split('.').pop().toLowerCase();
+                var isImage = ['png', 'jpg', 'jpeg', 'gif', 'webp'].indexOf(extension) !== -1;
+
+                if (isImage) {
+                    var imageWrap = document.createElement('div');
+                    imageWrap.className = 'teacher-msg-image';
+                    var imageLink = document.createElement('a');
+                    imageLink.href = 'open_file.php?id=' + attachment.id;
+                    imageLink.target = '_blank';
+                    imageLink.rel = 'noopener';
+                    var image = document.createElement('img');
+                    image.src = 'open_file.php?id=' + attachment.id;
+                    image.alt = attachment.name || 'Attachment';
+                    imageLink.appendChild(image);
+                    imageWrap.appendChild(imageLink);
+
+                    var imageMeta = document.createElement('div');
+                    var downloadLink = document.createElement('a');
+                    downloadLink.href = 'download_file.php?id=' + attachment.id;
+                    downloadLink.textContent = attachment.name || 'Attachment';
+                    var imageSize = document.createElement('span');
+                    imageSize.textContent = attachment.size || '';
+                    imageMeta.appendChild(downloadLink);
+                    imageMeta.appendChild(imageSize);
+                    imageWrap.appendChild(imageMeta);
+                    attachmentList.appendChild(imageWrap);
+                } else {
+                    var fileCard = document.createElement('a');
+                    var fileKind = attachment.kind || 'file';
+                    var fileLabel = attachment.label || attachment.type || 'FILE';
+                    fileCard.className = 'msg-file-card msg-file-' + fileKind;
+                    fileCard.href = 'download_file.php?id=' + attachment.id;
+
+                    var fileIcon = document.createElement('span');
+                    fileIcon.className = 'msg-file-icon';
+                    fileIcon.setAttribute('aria-hidden', 'true');
+                    fileIcon.textContent = fileLabel;
+                    fileCard.appendChild(fileIcon);
+
+                    var fileInfo = document.createElement('span');
+                    fileInfo.className = 'msg-file-info';
+                    var fileName = document.createElement('strong');
+                    fileName.textContent = attachment.name || 'Attachment';
+                    var fileMeta = document.createElement('small');
+                    fileMeta.textContent = (attachment.type || fileLabel)
+                        + (attachment.size ? ' · ' + attachment.size : '');
+                    fileInfo.appendChild(fileName);
+                    fileInfo.appendChild(fileMeta);
+                    fileCard.appendChild(fileInfo);
+                    attachmentList.appendChild(fileCard);
+                }
+            });
+            body.appendChild(attachmentList);
         }
 
         var time = document.createElement('div');
@@ -480,10 +526,52 @@ if (isset($_SESSION['teacher_chat_flash'])) {
     scrollToBottom();
 
     function updateSendState() {
-        var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+        var hasFile = selectedFilesStore.length > 0;
         send.disabled = input.value.trim() === '' && !hasFile;
         input.style.height = '42px';
         input.style.height = Math.min(input.scrollHeight, 110) + 'px';
+    }
+
+    function syncFileInput() {
+        if (!fileInput || typeof DataTransfer === 'undefined') {
+            return;
+        }
+        var transfer = new DataTransfer();
+        selectedFilesStore.forEach(function (file) {
+            transfer.items.add(file);
+        });
+        fileInput.files = transfer.files;
+    }
+
+    function renderSelectedFiles() {
+        if (!selectedFiles) {
+            return;
+        }
+        selectedFiles.innerHTML = '';
+        selectedFilesStore.forEach(function (file, index) {
+            var item = document.createElement('div');
+            item.className = 'teacher-selected-file-item';
+
+            var name = document.createElement('span');
+            name.textContent = file.name;
+            item.appendChild(name);
+
+            var removeButton = document.createElement('button');
+            removeButton.type = 'button';
+            removeButton.textContent = '×';
+            removeButton.title = 'Remove this file';
+            removeButton.setAttribute('aria-label', 'Remove ' + file.name);
+            removeButton.addEventListener('click', function () {
+                selectedFilesStore.splice(index, 1);
+                syncFileInput();
+                renderSelectedFiles();
+                updateSendState();
+            });
+            item.appendChild(removeButton);
+            selectedFiles.appendChild(item);
+        });
+        selectedFiles.hidden = selectedFilesStore.length === 0;
+        attachButton.classList.toggle('has-file', selectedFilesStore.length > 0);
     }
 
     input.addEventListener('input', updateSendState);
@@ -493,18 +581,43 @@ if (isset($_SESSION['teacher_chat_flash'])) {
     });
 
     fileInput.addEventListener('change', function () {
-        var hasFile = fileInput.files && fileInput.files.length > 0;
-        selectedFile.hidden = !hasFile;
-        selectedFileName.textContent = hasFile ? fileInput.files[0].name : '';
-        attachButton.classList.toggle('has-file', hasFile);
-        updateSendState();
-    });
+        var newlySelected = fileInput.files
+            ? Array.prototype.slice.call(fileInput.files)
+            : [];
+        var overflowed = false;
 
-    clearFileButton.addEventListener('click', function () {
-        fileInput.value = '';
-        selectedFile.hidden = true;
-        selectedFileName.textContent = '';
-        attachButton.classList.remove('has-file');
+        if (typeof DataTransfer === 'undefined') {
+            if (newlySelected.length > 10) {
+                alert('You can attach a maximum of 10 files to one message.');
+            }
+            selectedFilesStore = newlySelected.slice(0, 10);
+            renderSelectedFiles();
+            updateSendState();
+            input.focus();
+            return;
+        }
+
+        newlySelected.forEach(function (file) {
+            var duplicate = selectedFilesStore.some(function (existingFile) {
+                return existingFile.name === file.name
+                    && existingFile.size === file.size
+                    && existingFile.lastModified === file.lastModified;
+            });
+            if (duplicate) {
+                return;
+            }
+            if (selectedFilesStore.length >= 10) {
+                overflowed = true;
+                return;
+            }
+            selectedFilesStore.push(file);
+        });
+
+        if (overflowed) {
+            alert('You can attach a maximum of 10 files to one message.');
+        }
+        syncFileInput();
+        renderSelectedFiles();
         updateSendState();
         input.focus();
     });
@@ -512,7 +625,7 @@ if (isset($_SESSION['teacher_chat_flash'])) {
     input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            var hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
+            var hasFile = selectedFilesStore.length > 0;
             if (input.value.trim() !== '' || hasFile) {
                 form.submit();
             }

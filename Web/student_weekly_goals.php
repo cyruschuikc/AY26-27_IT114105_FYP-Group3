@@ -92,7 +92,7 @@ if ($myGroup) {
         }
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        if (!isset($_POST['csrf']) || !isset($_SESSION['weekly_csrf']) || !hash_equals($_SESSION['weekly_csrf'], $_POST['csrf'])) {
+        if (!csrf_verify()) {
             $error = 'Security check failed. Refresh and try again.';
         } elseif ($week !== $todayMonday) {
             $error = 'You can only change goals in the current week.';
@@ -131,7 +131,6 @@ if ($myGroup) {
     while ($r = mysqli_fetch_assoc($rs)) $goals[] = $r;
     mysqli_stmt_close($stmt);
 }
-if (!isset($_SESSION['weekly_csrf'])) $_SESSION['weekly_csrf'] = bin2hex(openssl_random_pseudo_bytes(16));
 $done = 0;
 foreach ($goals as $g) if ($g['is_completed']) $done++;
 $total = count($goals);
@@ -1993,7 +1992,7 @@ $next = date('Y-m-d', strtotime($week . ' +7 days'));
                     <div class="weekly-goal <?php echo $g['is_completed'] ? 'done' : ''; ?>">
                     <?php if ($week === $todayMonday): ?>
                         <form method="post"><input type="hidden" name="csrf"
-                                                   value="<?php echo weeklyEsc($_SESSION['weekly_csrf']); ?>"><input
+                                                   value="<?php echo weeklyEsc(csrf_token()); ?>"><input
                                 type="hidden" name="action" value="toggle"><input type="hidden" name="goal_id"
                                                                                   value="<?php echo (int)$g['id']; ?>"><input
                                 type="checkbox"
@@ -2008,7 +2007,7 @@ $next = date('Y-m-d', strtotime($week . ' +7 days'));
                     <?php if ($week === $todayMonday): ?>
                         <form method="post" onsubmit="return confirm('Delete this goal?')"><input type="hidden"
                                                                                                   name="csrf"
-                                                                                                  value="<?php echo weeklyEsc($_SESSION['weekly_csrf']); ?>"><input
+                                                                                                  value="<?php echo weeklyEsc(csrf_token()); ?>"><input
                                 type="hidden" name="action" value="delete"><input type="hidden" name="goal_id"
                                                                                   value="<?php echo (int)$g['id']; ?>">
                         <button class="weekly-btn red" type="submit">Delete</button></form><?php endif; ?>
@@ -2017,7 +2016,7 @@ $next = date('Y-m-d', strtotime($week . ' +7 days'));
             <section class="weekly-panel"><h2>Add New Group Goal</h2>
                 <?php if ($week === $todayMonday): ?>
                     <form method="post"><input type="hidden" name="csrf"
-                                               value="<?php echo weeklyEsc($_SESSION['weekly_csrf']); ?>"><input
+                                               value="<?php echo weeklyEsc(csrf_token()); ?>"><input
                             type="hidden" name="action" value="add"><label class="weekly-field" for="goalTitle">Goal
                         Title</label><input class="weekly-input" id="goalTitle" name="title" maxlength="200" required
                                             placeholder="e.g. Finish project research"><label class="weekly-field"

@@ -73,96 +73,132 @@ if ($action === 'unpin') {
     exit;
 }
 
-$attachmentId = null;
-$newFilePath = '';
+$uploadedFileIDs = array();
+$savedPhysicalFiles = array();
 
-if (isset($_FILES['chatFile'])
-    && is_array($_FILES['chatFile'])
-    && (int) $_FILES['chatFile']['error'] !== UPLOAD_ERR_NO_FILE) {
-    $upload = $_FILES['chatFile'];
-    if ((int) $upload['error'] !== UPLOAD_ERR_OK || (int) $upload['size'] <= 0) {
-        $_SESSION['teacher_chat_flash'] = array(
-            'type' => 'error',
-            'message' => 'The selected file could not be uploaded.',
-        );
-        header('Location: ' . $back);
-        exit;
+$fileNames = array();
+$fileTypes = array();
+$fileErrors = array();
+$fileSizes = array();
+$fileTmpNames = array();
+
+if (isset($_FILES['chatFiles']) && is_array($_FILES['chatFiles']['name'])) {
+    $fileNames = $_FILES['chatFiles']['name'];
+    $fileTypes = isset($_FILES['chatFiles']['type']) ? $_FILES['chatFiles']['type'] : array();
+    $fileErrors = isset($_FILES['chatFiles']['error']) ? $_FILES['chatFiles']['error'] : array();
+    $fileSizes = isset($_FILES['chatFiles']['size']) ? $_FILES['chatFiles']['size'] : array();
+    $fileTmpNames = isset($_FILES['chatFiles']['tmp_name']) ? $_FILES['chatFiles']['tmp_name'] : array();
+} elseif (isset($_FILES['chatFile']) && is_array($_FILES['chatFile'])) {
+    // Backward compatibility for the old single-file field.
+    $fileNames = array($_FILES['chatFile']['name']);
+    $fileTypes = array(isset($_FILES['chatFile']['type']) ? $_FILES['chatFile']['type'] : '');
+    $fileErrors = array(isset($_FILES['chatFile']['error']) ? $_FILES['chatFile']['error'] : UPLOAD_ERR_NO_FILE);
+    $fileSizes = array(isset($_FILES['chatFile']['size']) ? $_FILES['chatFile']['size'] : 0);
+    $fileTmpNames = array(isset($_FILES['chatFile']['tmp_name']) ? $_FILES['chatFile']['tmp_name'] : '');
+}
+
+$selectedFileCount = 0;
+foreach ($fileErrors as $index => $error) {
+    if ((int) $error !== UPLOAD_ERR_NO_FILE) {
+        $selectedFileCount++;
     }
+}
 
-    $allowedExtensions = array(
-        'pdf', 'doc', 'docx', 'ppt', 'pptx',
-        'xls', 'xlsx', 'png', 'jpg', 'jpeg',
-        'gif', 'webp', 'txt', 'zip', 'fig', 'sql', 'ipynb',
+if ($selectedFileCount > 10) {
+    $_SESSION['teacher_chat_flash'] = array(
+        'type' => 'error',
+        'message' => 'You can attach a maximum of 10 files to one message.',
     );
-    $originalName = basename((string) $upload['name']);
-    $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-    $maxUploadBytes = 20 * 1024 * 1024;
+    header('Location: ' . $back);
+    exit;
+}
 
-    if (!in_array($extension, $allowedExtensions, true)
-        || (int) $upload['size'] > $maxUploadBytes) {
-        $_SESSION['teacher_chat_flash'] = array(
-            'type' => 'error',
-            'message' => 'File type is not allowed or the file exceeds 20 MB.',
-        );
-        header('Location: ' . $back);
-        exit;
-    }
-
+$uploadError = '';
+$hasAttachments = $selectedFileCount > 0;
+if ($hasAttachments) {
+    mysqli_begin_transaction($conn);
     $uploadDir = __DIR__ . '/uploads/chat_files/';
-    if (!is_dir($uploadDir)) {
-        mkdir($uploadDir, 0777, true);
-    }
 
-    $storedName = 'teacher_chat_' . $groupId . '_' . time() . '_'
-        . bin2hex(random_bytes(4)) . '.' . $extension;
-    $newFilePath = $uploadDir . $storedName;
+    foreach ($fileNames as $index => $originalRawName) {
+        $error = isset($fileErrors[$index]) ? (int) $fileErrors[$index] : UPLOAD_ERR_NO_FILE;
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
 
-    if (!move_uploaded_file($upload['tmp_name'], $newFilePath)) {
-        $_SESSION['teacher_chat_flash'] = array(
-            'type' => 'error',
-            'message' => 'The file could not be saved on the server.',
+        $validation = teamboxUploadValidate(array(
+            'name' => $originalRawName,
+            'type' => isset($fileTypes[$index]) ? $fileTypes[$index] : '',
+            'tmp_name' => isset($fileTmpNames[$index]) ? $fileTmpNames[$index] : '',
+            'error' => $error,
+            'size' => isset($fileSizes[$index]) ? $fileSizes[$index] : 0,
+        ), 'standard');
+        if (!$validation['ok']) {
+            $uploadError = $validation['message'];
+            break;
+        }
+
+        $stored = teamboxUploadStoreFile(
+            $validation['tmp_name'],
+            $uploadDir,
+            'teacher_chat_' . $groupId,
+            $validation['extension']
         );
-        header('Location: ' . $back);
-        exit;
+        if (!$stored['ok']) {
+            $uploadError = $stored['message'];
+            break;
+        }
+        $savedPhysicalFiles[] = $stored['path'];
+
+        $stmt = mysqli_prepare($conn, "
+            INSERT INTO `files`
+                (project_id, group_id, task_id, uploader_id, uploader_teacher_id,
+                 file_name, stored_name, file_size, file_type, status)
+            VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, 'Unviewed')
+        ");
+        $fileSize = teamboxUploadFormatBytes($validation['size']);
+        $fileType = strtoupper($validation['extension']);
+        mysqli_stmt_bind_param(
+            $stmt,
+            "iiissss",
+            $groupAccess['project_id'],
+            $groupId,
+            $teacherId,
+            $validation['file_name'],
+            $stored['stored_name'],
+            $fileSize,
+            $fileType
+        );
+        $fileRecordSaved = mysqli_stmt_execute($stmt);
+        $newFileId = $fileRecordSaved ? (int) mysqli_insert_id($conn) : 0;
+        mysqli_stmt_close($stmt);
+
+        if (!$fileRecordSaved || $newFileId <= 0) {
+            $uploadError = 'The file record could not be created.';
+            break;
+        }
+        $uploadedFileIDs[] = $newFileId;
     }
 
-    $stmt = mysqli_prepare($conn, "
-        INSERT INTO `files`
-            (project_id, group_id, task_id, uploader_id, uploader_teacher_id,
-             file_name, stored_name, file_size, file_type, status)
-        VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, 'Unviewed')
-    ");
-    $fileSize = formatBytes((int) $upload['size']);
-    $fileType = strtoupper($extension);
-    mysqli_stmt_bind_param(
-        $stmt,
-        "iiissss",
-        $groupAccess['project_id'],
-        $groupId,
-        $teacherId,
-        $originalName,
-        $storedName,
-        $fileSize,
-        $fileType
-    );
-
-    if (mysqli_stmt_execute($stmt)) {
-        $attachmentId = (int) mysqli_insert_id($conn);
-    }
-    mysqli_stmt_close($stmt);
-
-    if ($attachmentId === null) {
-        @unlink($newFilePath);
+    if ($uploadError !== '') {
+        mysqli_rollback($conn);
+        foreach ($savedPhysicalFiles as $savedPath) {
+            if (is_file($savedPath)) {
+                @unlink($savedPath);
+            }
+        }
         $_SESSION['teacher_chat_flash'] = array(
             'type' => 'error',
-            'message' => 'The file record could not be created.',
+            'message' => $uploadError,
         );
         header('Location: ' . $back);
         exit;
     }
 }
 
-if ($content === '' && $attachmentId === null) {
+if ($content === '' && count($uploadedFileIDs) === 0) {
+    if ($hasAttachments) {
+        mysqli_rollback($conn);
+    }
     header('Location: ' . $back);
     exit;
 }
@@ -175,6 +211,7 @@ if ($length > 1000) {
 $pin      = isset($_POST['pin']) ? 1 : 0;
 $pinnedAt = $pin ? date('Y-m-d H:i:s') : null;
 $pinnedBy = $pin ? $userID : null;
+$legacyAttachmentId = count($uploadedFileIDs) > 0 ? $uploadedFileIDs[0] : null;
 
 $stmt = mysqli_prepare($conn, "
     INSERT INTO `messages`
@@ -184,28 +221,48 @@ $stmt = mysqli_prepare($conn, "
 ");
 mysqli_stmt_bind_param(
     $stmt,
-    "iisissi",
+    "iisiisi",
     $groupId,
     $userID,
     $content,
-    $attachmentId,
+    $legacyAttachmentId,
     $pin,
     $pinnedAt,
     $pinnedBy
 );
 $ok = mysqli_stmt_execute($stmt);
-$messageId = (int) mysqli_insert_id($conn);
+$messageId = $ok ? (int) mysqli_insert_id($conn) : 0;
 mysqli_stmt_close($stmt);
 
+if ($ok && $messageId > 0 && count($uploadedFileIDs) > 0) {
+    foreach ($uploadedFileIDs as $fileId) {
+        $stmt = mysqli_prepare($conn, "
+            INSERT INTO `chat_message_files` (message_id, file_id)
+            VALUES (?, ?)
+        ");
+        mysqli_stmt_bind_param($stmt, "ii", $messageId, $fileId);
+        $linked = mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        if (!$linked) {
+            $ok = false;
+            break;
+        }
+    }
+}
+
 if ($ok && $messageId > 0) {
+    if ($hasAttachments) {
+        mysqli_commit($conn);
+    }
     teacherChatMarkRead($conn, $userID, $groupId, $messageId);
-} elseif ($attachmentId !== null) {
-    $stmt = mysqli_prepare($conn, "DELETE FROM `files` WHERE id = ?");
-    mysqli_stmt_bind_param($stmt, "i", $attachmentId);
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
-    if ($newFilePath !== '') {
-        @unlink($newFilePath);
+} else {
+    if ($hasAttachments) {
+        mysqli_rollback($conn);
+    }
+    foreach ($savedPhysicalFiles as $savedPath) {
+        if (is_file($savedPath)) {
+            @unlink($savedPath);
+        }
     }
     $_SESSION['teacher_chat_flash'] = array(
         'type' => 'error',

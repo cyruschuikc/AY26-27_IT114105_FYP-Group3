@@ -1,5 +1,7 @@
 <?php
 session_start();
+require_once __DIR__ . '/csrf.php';
+teamboxCsrfStart();
 
 // 已登入 → 直接跳轉
 if (isset($_SESSION['role'])) {

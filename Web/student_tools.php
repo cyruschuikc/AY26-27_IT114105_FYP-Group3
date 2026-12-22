@@ -149,36 +149,30 @@ function docxToEditorHtml($filePath) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['openDocument'])) {
-    if (!isset($_FILES['wordFile']) || $_FILES['wordFile']['error'] !== UPLOAD_ERR_OK) {
-        $flash = 'Please choose a valid Word document.';
+    $validation = teamboxUploadValidate(
+        isset($_FILES['wordFile']) ? $_FILES['wordFile'] : null,
+        'word_editor'
+    );
+    if (!$validation['ok']) {
+        $flash = $validation['message'];
         $flashType = 'error';
     } else {
-        $originalName = basename($_FILES['wordFile']['name']);
-        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-        $fileSize = (int)$_FILES['wordFile']['size'];
-        if ($extension !== 'docx') {
-            $flash = 'Only .docx Word documents are supported.';
-            $flashType = 'error';
-        } elseif ($fileSize <= 0 || $fileSize > 10 * 1024 * 1024) {
-            $flash = 'The Word document must not exceed 10 MB.';
+        $originalName = $validation['file_name'];
+        $importedHtml = docxToEditorHtml($validation['tmp_name']);
+        if ($importedHtml === false) {
+            $flash = 'Unable to open this Word document. Please check that it is a valid .docx file.';
             $flashType = 'error';
         } else {
-            $importedHtml = docxToEditorHtml($_FILES['wordFile']['tmp_name']);
-            if ($importedHtml === false) {
-                $flash = 'Unable to open this Word document. Please check that it is a valid .docx file.';
-                $flashType = 'error';
-            } else {
-                $title = pathinfo($originalName, PATHINFO_FILENAME);
-                if ($title === '') $title = 'Imported document';
-                if (strlen($title) > 200) $title = substr($title, 0, 200);
-                $stmt = mysqli_prepare($conn, "INSERT INTO `word_documents` (owner_user_id, title, content) VALUES (?, ?, ?)");
-                mysqli_stmt_bind_param($stmt, 'iss', $userID, $title, $importedHtml);
-                mysqli_stmt_execute($stmt);
-                $newID = (int)mysqli_insert_id($conn);
-                mysqli_stmt_close($stmt);
-                header('Location: student_tools.php?id=' . $newID);
-                exit;
-            }
+            $title = pathinfo($originalName, PATHINFO_FILENAME);
+            if ($title === '') $title = 'Imported document';
+            if (strlen($title) > 200) $title = substr($title, 0, 200);
+            $stmt = mysqli_prepare($conn, "INSERT INTO `word_documents` (owner_user_id, title, content) VALUES (?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, 'iss', $userID, $title, $importedHtml);
+            mysqli_stmt_execute($stmt);
+            $newID = (int)mysqli_insert_id($conn);
+            mysqli_stmt_close($stmt);
+            header('Location: student_tools.php?id=' . $newID);
+            exit;
         }
     }
 }
@@ -817,9 +811,9 @@ if ($sidebarNameStmt) {
             </form>
             <form method="post" enctype="multipart/form-data" id="openDocumentForm">
                 <input type="hidden" name="openDocument" value="1">
-                <input type="file" name="wordFile" id="wordFileInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+                <input type="file" name="wordFile" id="wordFileInput" accept="<?php echo htmlspecialchars(teamboxUploadAccept('word_editor'), ENT_QUOTES, 'UTF-8'); ?>" hidden>
                 <button class="open-document-btn" type="button" id="openDocumentBtn">Open Document</button>
-                <span class="open-document-note">Choose a .docx file, maximum 10 MB</span>
+                <span class="open-document-note">Choose a .docx file, maximum <?php echo htmlspecialchars(teamboxUploadProfile('word_editor')['max_label'], ENT_QUOTES, 'UTF-8'); ?></span>
             </form>
         </div>
         <?php if ($flash !== ''): ?><div class="flash <?php echo $flashType; ?>" style="margin:10px 12px 0;"><?php echo htmlspecialchars($flash); ?></div><?php endif; ?>
@@ -913,7 +907,7 @@ if ($sidebarNameStmt) {
                     <button type="button" class="tool-btn editor-icon-btn" id="insertPhotoBtn" title="Insert photo" aria-label="Insert photo">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 19V5c0-1.1-.9-2-2-2H5C3.9 3 3 3.9 3 5v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 11.5l2.5 3.01L14.5 10l4.5 6H5l3.5-4.5zM7.5 9A1.5 1.5 0 1 1 7.5 6a1.5 1.5 0 0 1 0 3z"/></svg>
                     </button>
-                    <input type="file" id="photoInput" accept="image/png,image/jpeg,image/gif,image/webp" hidden><div class="table-resize-layer" id="tableResizeLayer" aria-hidden="true"></div>
+                    <input type="file" id="photoInput" accept="<?php echo htmlspecialchars(implode(',', teamboxUploadProfile('editor_image')['mime_types']), ENT_QUOTES, 'UTF-8'); ?>" hidden><div class="table-resize-layer" id="tableResizeLayer" aria-hidden="true"></div>
                 </div>
                 <div class="page-area"><div id="wordEditor" class="word-pages"><?php echo $activeDocument['content']; ?></div></div>
             </form>
@@ -939,6 +933,24 @@ if ($sidebarNameStmt) {
     <?php endif; ?>
 </main>
 <script>
+    var teamboxUploadRules = <?php echo json_encode(array(
+        'wordEditor' => teamboxUploadClientProfile('word_editor'),
+        'editorImage' => teamboxUploadClientProfile('editor_image'),
+    ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    function teamboxUploadClientError(file, rule) {
+        var name = file && file.name ? file.name : '';
+        var extension = name.lastIndexOf('.') !== -1 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+        if (rule.extensions.indexOf(extension) === -1) {
+            return '"' + name + '" has a file type that is not allowed.';
+        }
+        if (rule.mimeTypes && rule.mimeTypes.length && rule.mimeTypes.indexOf(file.type) === -1) {
+            return '"' + name + '" has a file type that is not allowed.';
+        }
+        if (file.size > rule.maxBytes) {
+            return '"' + name + '" is larger than ' + rule.maxLabel + '.';
+        }
+        return '';
+    }
     function confirmDocumentDelete(form){
         var input=form.querySelector('input[name="documentTitleForDelete"]');
         var title=input?input.value:'this document';
@@ -1254,8 +1266,8 @@ if ($sidebarNameStmt) {
             openButton.addEventListener('click',function(){fileInput.value='';fileInput.click();});
             fileInput.addEventListener('change',function(){
                 if(!this.files||!this.files[0])return;
-                if(!/\.docx$/i.test(this.files[0].name)){alert('Please choose a .docx Word document.');this.value='';return;}
-                if(this.files[0].size>10*1024*1024){alert('The Word document must not exceed 10 MB.');this.value='';return;}
+                var error=teamboxUploadClientError(this.files[0],teamboxUploadRules.wordEditor);
+                if(error){alert(error);this.value='';return;}
                 openButton.disabled=true;
                 openButton.textContent='Opening...';
                 openForm.submit();
@@ -1524,8 +1536,8 @@ if ($sidebarNameStmt) {
         photoInput.addEventListener('change',function(){
             var file=this.files&&this.files[0];
             if(!file)return;
-            if(!/^image\/(png|jpeg|gif|webp)$/.test(file.type)){alert('Please choose a PNG, JPG, GIF or WebP image.');return;}
-            if(file.size>5*1024*1024){alert('Photo must not exceed 5 MB.');return;}
+            var error=teamboxUploadClientError(file,teamboxUploadRules.editorImage);
+            if(error){alert(error);this.value='';return;}
             var reader=new FileReader();
             reader.onload=function(){
                 restoreSavedSelection();

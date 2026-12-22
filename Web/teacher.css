@@ -1242,7 +1242,8 @@ body.sidebar-collapsed .sidebar-logout {
 body.sidebar-collapsed .sidebar-logout span { display: none; }
 
 @media (max-width: 900px) {
-    .sidebar-menu .assessment-nav-item { display: none !important; }
+    .sidebar-menu .assessment-nav-item,
+    .sidebar-menu .quizzes-nav-item { display: none !important; }
 
     .sidebar {
         position: fixed;

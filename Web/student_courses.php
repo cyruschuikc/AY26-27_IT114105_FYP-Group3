@@ -38,9 +38,13 @@ mysqli_stmt_close($stmt);
 function esc($value) {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
+require_once __DIR__ . '/quiz_helpers.php';
+
 $myCourses = array();
 $stmt = mysqli_prepare($conn, "
-    SELECT c.id, c.code, c.name, c.semester, u.username AS teacher_name
+    SELECT
+        c.id, c.code, c.name, c.semester, u.username AS teacher_name,
+        (SELECT COUNT(*) FROM `quizzes` q WHERE q.course_id = c.id AND q.status <> 'Draft') AS quiz_count
     FROM course_enrollments ce
     JOIN courses c ON c.id=ce.course_id
     JOIN teachers t ON t.id=c.teacher_id
@@ -59,6 +63,8 @@ $courseID = isset($_GET['course_id']) ? (int) $_GET['course_id'] : 0;
 $course = isset($myCourses[$courseID]) ? $myCourses[$courseID] : null;
 $notice = '';
 $error = '';
+$quizPostAnswers = array();
+$quizPostTextAnswers = array();
 if (isset($_SESSION['course_notice'])) {
     $notice = $_SESSION['course_notice'];
     unset($_SESSION['course_notice']);
@@ -106,12 +112,139 @@ if (isset($_GET['download']) && $course) {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submitQuiz'])) {
     if (!$course) {
         http_response_code(403);
         exit('Not enrolled in this course.');
     }
-    if (!isset($_POST['csrf']) || !isset($_SESSION['course_csrf']) || !hash_equals($_SESSION['course_csrf'], $_POST['csrf'])) {
+    if (!csrf_verify()) {
+        http_response_code(403);
+        exit('Invalid form token.');
+    }
+
+    $quizId = isset($_POST['quiz_id']) ? (int) $_POST['quiz_id'] : 0;
+    $stmt = mysqli_prepare($conn, "
+        SELECT id, title, description, status, opens_at, closes_at
+        FROM `quizzes`
+        WHERE id = ? AND course_id = ? AND status <> 'Draft'
+        LIMIT 1
+    ");
+    mysqli_stmt_bind_param($stmt, 'ii', $quizId, $courseID);
+    mysqli_stmt_execute($stmt);
+    $postedQuiz = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+
+    $now = time();
+    $opensAt = $postedQuiz && !empty($postedQuiz['opens_at']) ? strtotime($postedQuiz['opens_at']) : null;
+    $closesAt = $postedQuiz && !empty($postedQuiz['closes_at']) ? strtotime($postedQuiz['closes_at']) : null;
+    $quizOpenNow = $postedQuiz
+        && $postedQuiz['status'] === 'Published'
+        && ($opensAt === null || $now >= $opensAt)
+        && ($closesAt === null || $now <= $closesAt);
+
+    if (!$postedQuiz) {
+        $error = 'Quiz not found.';
+    } elseif (!$quizOpenNow) {
+        $error = 'This quiz is not currently open.';
+    } else {
+        $stmt = mysqli_prepare($conn, "SELECT id FROM `quiz_attempts` WHERE quiz_id = ? AND student_id = ? LIMIT 1");
+        mysqli_stmt_bind_param($stmt, 'ii', $quizId, $studentID);
+        mysqli_stmt_execute($stmt);
+        $existingAttempt = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+        if ($existingAttempt) {
+            $error = 'You have already submitted this quiz.';
+        } else {
+            $questions = studentQuizLoadQuestions($conn, $quizId, true);
+            $postedAnswers = isset($_POST['answers']) && is_array($_POST['answers']) ? $_POST['answers'] : array();
+            $postedTextAnswers = isset($_POST['written_answers']) && is_array($_POST['written_answers'])
+                ? $_POST['written_answers']
+                : array();
+            $quizPostAnswers = studentQuizNormalizeAnswers($questions, $postedAnswers);
+            $quizPostTextAnswers = studentQuizNormalizeTextAnswers($questions, $postedTextAnswers);
+            $grade = studentQuizGradeAnswers($questions, $quizPostAnswers, $quizPostTextAnswers);
+
+            if (count($questions) === 0) {
+                $error = 'This quiz has no questions.';
+            } elseif (!$grade['all_answered']) {
+                $error = 'Please answer every question before submitting.';
+            } else {
+                mysqli_begin_transaction($conn);
+                $saved = true;
+                $attemptStatus = $grade['has_written'] ? 'Pending_Review' : 'Graded';
+                $stmt = mysqli_prepare($conn, "
+                    INSERT INTO `quiz_attempts`
+                        (quiz_id, student_id, score, max_score, status, graded_at)
+                    VALUES (?, ?, ?, ?, ?, IF(? = 'Graded', NOW(), NULL))
+                ");
+                mysqli_stmt_bind_param(
+                    $stmt,
+                    'iiddss',
+                    $quizId,
+                    $studentID,
+                    $grade['score'],
+                    $grade['max_score'],
+                    $attemptStatus,
+                    $attemptStatus
+                );
+                if (!mysqli_stmt_execute($stmt)) {
+                    $saved = false;
+                }
+                $attemptId = $saved ? (int) mysqli_insert_id($conn) : 0;
+                mysqli_stmt_close($stmt);
+
+                if ($saved) {
+                    $insertSelected = mysqli_prepare($conn, "
+                        INSERT INTO `quiz_attempt_selected_options` (attempt_id, question_id, option_id)
+                        VALUES (?, ?, ?)
+                    ");
+                    foreach ($quizPostAnswers as $questionId => $optionIds) {
+                        foreach ($optionIds as $optionId) {
+                            mysqli_stmt_bind_param($insertSelected, 'iii', $attemptId, $questionId, $optionId);
+                            if (!mysqli_stmt_execute($insertSelected)) {
+                                $saved = false;
+                                break 2;
+                            }
+                        }
+                    }
+                    mysqli_stmt_close($insertSelected);
+                }
+
+                if ($saved && count($quizPostTextAnswers) > 0) {
+                    $insertText = mysqli_prepare($conn, "
+                        INSERT INTO `quiz_attempt_text_answers`
+                            (attempt_id, question_id, answer_text)
+                        VALUES (?, ?, ?)
+                    ");
+                    foreach ($quizPostTextAnswers as $questionId => $answerText) {
+                        mysqli_stmt_bind_param($insertText, 'iis', $attemptId, $questionId, $answerText);
+                        if (!mysqli_stmt_execute($insertText)) {
+                            $saved = false;
+                            break;
+                        }
+                    }
+                    mysqli_stmt_close($insertText);
+                }
+
+                if ($saved) {
+                    mysqli_commit($conn);
+                    $_SESSION['course_notice'] = 'Quiz submitted and graded automatically.';
+                    header('Location: student_courses.php?course_id=' . $courseID . '&quiz_id=' . $quizId);
+                    exit;
+                }
+                mysqli_rollback($conn);
+                $error = 'The quiz could not be submitted. Please try again.';
+            }
+        }
+    }
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['submitQuiz'])) {
+    if (!$course) {
+        http_response_code(403);
+        exit('Not enrolled in this course.');
+    }
+    if (!csrf_verify()) {
         http_response_code(403);
         exit('Invalid form token.');
     }
@@ -125,27 +258,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Homework does not belong to this course.';
     } elseif ($hw['due_at'] && strtotime($hw['due_at']) < time()) {
         $error = 'Submission deadline has passed.';
-    } elseif (!isset($_FILES['answer']) || $_FILES['answer']['error'] !== UPLOAD_ERR_OK) {
-        $error = 'Please select a valid file.';
     } else {
-        $upload = $_FILES['answer'];
-        $original = basename(str_replace('\\', '/', $upload['name']));
-        $ext = strtolower(pathinfo($original, PATHINFO_EXTENSION));
-        $allowed = array('pdf','doc','docx','ppt','pptx','xls','xlsx','txt','zip','png','jpg','jpeg');
-        if (!in_array($ext, $allowed, true) || $upload['size'] <= 0 || $upload['size'] > 20 * 1024 * 1024) {
-            $error = 'Allowed: PDF, Office, TXT, ZIP, images. Maximum 20 MB.';
-        } elseif (!is_uploaded_file($upload['tmp_name'])) {
-            $error = 'Invalid upload.';
+        $validation = teamboxUploadValidate(
+            isset($_FILES['answer']) ? $_FILES['answer'] : null,
+            'standard'
+        );
+        if (!$validation['ok']) {
+            $error = $validation['message'];
         } else {
+            $original = $validation['file_name'];
+            $ext = $validation['extension'];
             $directory = __DIR__ . '/uploads/course_homework';
-            if (!is_dir($directory)) {
-                @mkdir($directory, 0775, true);
-            }
-            $stored = 'submission_' . $studentID . '_' . bin2hex(openssl_random_pseudo_bytes(16)) . '.' . $ext;
-            $destination = $directory . '/' . $stored;
-            if (!is_dir($directory) || !move_uploaded_file($upload['tmp_name'], $destination)) {
-                $error = 'Could not save the uploaded file.';
+            $storedUpload = teamboxUploadStoreFile(
+                $validation['tmp_name'],
+                $directory,
+                'submission_' . $studentID,
+                $ext
+            );
+            if (!$storedUpload['ok']) {
+                $error = $storedUpload['message'];
             } else {
+                $stored = $storedUpload['stored_name'];
+                $destination = $storedUpload['path'];
                 $comment = trim(isset($_POST['comment']) ? $_POST['comment'] : '');
                 $comment = substr($comment, 0, 2000);
                 // Keep the previous physical file until the database update succeeds.
@@ -175,9 +309,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-if (!isset($_SESSION['course_csrf'])) {
-    $_SESSION['course_csrf'] = bin2hex(openssl_random_pseudo_bytes(24));
-}
 $materials = array();
 $homework = array();
 $submissions = array();
@@ -200,6 +331,135 @@ if ($course) {
     $rs = mysqli_stmt_get_result($stmt);
     while ($row = mysqli_fetch_assoc($rs)) $submissions[(int)$row['homework_id']] = $row;
     mysqli_stmt_close($stmt);
+}
+
+$quizzes = array();
+$selectedQuizId = isset($_GET['quiz_id']) ? (int) $_GET['quiz_id'] : 0;
+$selectedQuiz = null;
+$selectedQuizQuestions = array();
+$selectedQuizAttempt = null;
+$selectedQuizSelected = array();
+$selectedQuizTextAnswers = array();
+$selectedQuizGrade = null;
+
+if ($course) {
+    $stmt = mysqli_prepare($conn, "
+        SELECT
+            q.id, q.title, q.description, q.status, q.opens_at, q.closes_at,
+            q.answers_released_at,
+            (SELECT COUNT(*) FROM `quiz_questions` qq WHERE qq.quiz_id = q.id) AS question_count,
+            (SELECT COALESCE(SUM(qq.points), 0) FROM `quiz_questions` qq WHERE qq.quiz_id = q.id) AS total_points,
+            qa.id AS attempt_id,
+            qa.score AS attempt_score,
+            qa.max_score AS attempt_max_score,
+            qa.status AS attempt_status,
+            qa.graded_at AS attempt_graded_at,
+            qa.submitted_at AS attempt_submitted_at
+        FROM `quizzes` q
+        LEFT JOIN `quiz_attempts` qa
+               ON qa.quiz_id = q.id AND qa.student_id = ?
+        WHERE q.course_id = ? AND q.status <> 'Draft'
+        ORDER BY
+            CASE q.status WHEN 'Published' THEN 0 ELSE 1 END,
+            (q.closes_at IS NOT NULL AND q.closes_at < NOW()),
+            q.opens_at ASC,
+            q.id DESC
+    ");
+    mysqli_stmt_bind_param($stmt, 'ii', $studentID, $courseID);
+    mysqli_stmt_execute($stmt);
+    $rs = mysqli_stmt_get_result($stmt);
+    $quizNow = time();
+    while ($row = mysqli_fetch_assoc($rs)) {
+        $opensTs = !empty($row['opens_at']) ? strtotime($row['opens_at']) : null;
+        $closesTs = !empty($row['closes_at']) ? strtotime($row['closes_at']) : null;
+        if (!empty($row['attempt_id'])) {
+            $row['state'] = 'completed';
+        } elseif ($row['status'] !== 'Published') {
+            $row['state'] = 'closed';
+        } elseif ($opensTs !== null && $quizNow < $opensTs) {
+            $row['state'] = 'upcoming';
+        } elseif ($closesTs !== null && $quizNow > $closesTs) {
+            $row['state'] = 'closed';
+        } else {
+            $row['state'] = 'available';
+        }
+        $quizzes[(int) $row['id']] = $row;
+    }
+    mysqli_stmt_close($stmt);
+
+    if ($selectedQuizId > 0) {
+        if (isset($quizzes[$selectedQuizId])) {
+            $selectedQuiz = $quizzes[$selectedQuizId];
+            $hasAttempt = $selectedQuiz['state'] === 'completed';
+            $answersReleased = $hasAttempt && !empty($selectedQuiz['answers_released_at']);
+            $selectedQuizQuestions = studentQuizLoadQuestions(
+                $conn,
+                $selectedQuizId,
+                $answersReleased
+            );
+            if ($hasAttempt) {
+                $selectedQuizAttempt = $selectedQuiz;
+                $stmt = mysqli_prepare($conn, "
+                    SELECT question_id, option_id
+                    FROM `quiz_attempt_selected_options`
+                    WHERE attempt_id = ?
+                ");
+                $attemptId = (int) $selectedQuiz['attempt_id'];
+                mysqli_stmt_bind_param($stmt, 'i', $attemptId);
+                mysqli_stmt_execute($stmt);
+                $selectedResult = mysqli_stmt_get_result($stmt);
+                while ($selectedRow = mysqli_fetch_assoc($selectedResult)) {
+                    $questionId = (int) $selectedRow['question_id'];
+                    if (!isset($selectedQuizSelected[$questionId])) {
+                        $selectedQuizSelected[$questionId] = array();
+                    }
+                    $selectedQuizSelected[$questionId][] = (int) $selectedRow['option_id'];
+                }
+                mysqli_stmt_close($stmt);
+                foreach ($selectedQuizSelected as &$selectedOptionIds) {
+                    sort($selectedOptionIds);
+                }
+                unset($selectedOptionIds);
+                $stmt = mysqli_prepare($conn, "
+                    SELECT question_id, answer_text, awarded_points
+                    FROM `quiz_attempt_text_answers`
+                    WHERE attempt_id = ?
+                ");
+                mysqli_stmt_bind_param($stmt, 'i', $attemptId);
+                mysqli_stmt_execute($stmt);
+                $textResult = mysqli_stmt_get_result($stmt);
+                while ($textRow = mysqli_fetch_assoc($textResult)) {
+                    $selectedQuizTextAnswers[(int) $textRow['question_id']] = array(
+                        'answer_text' => $textRow['answer_text'],
+                        'awarded_points' => $textRow['awarded_points'],
+                    );
+                }
+                mysqli_stmt_close($stmt);
+                $gradeTextAnswers = array();
+                foreach ($selectedQuizTextAnswers as $questionId => $textAnswer) {
+                    $gradeTextAnswers[$questionId] = $textAnswer['answer_text'];
+                }
+                if ($answersReleased) {
+                    $selectedQuizGrade = studentQuizGradeAnswers(
+                        $selectedQuizQuestions,
+                        $selectedQuizSelected,
+                        $gradeTextAnswers
+                    );
+                }
+            } elseif (!empty($quizPostAnswers)) {
+                $selectedQuizSelected = $quizPostAnswers;
+                $selectedQuizTextAnswers = array();
+                foreach ($quizPostTextAnswers as $questionId => $textAnswer) {
+                    $selectedQuizTextAnswers[$questionId] = array(
+                        'answer_text' => $textAnswer,
+                        'awarded_points' => null,
+                    );
+                }
+            }
+        } else {
+            $error = 'Quiz not found or not available.';
+        }
+    }
 }
 
 // Student display name for shared sidebar.
@@ -759,6 +1019,489 @@ mysqli_stmt_close($stmtSidebarName);
             color: #fff;
             border-bottom: 0;
         }
+
+        /* Course quizzes */
+        .quiz-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 14px;
+        }
+        .quiz-summary-card {
+            display: flex;
+            min-width: 0;
+            flex-direction: column;
+            padding: 17px;
+            border: 1px solid #e3e6ee;
+            border-radius: 13px;
+            background: #fbfcff;
+        }
+        .quiz-summary-top,
+        .quiz-summary-actions,
+        .quiz-question-head,
+        .quiz-view-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .quiz-state {
+            display: inline-flex;
+            padding: 4px 9px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: .03em;
+            text-transform: uppercase;
+        }
+        .quiz-state-available {
+            color: #176b2c;
+            background: #e2f5e6;
+        }
+        .quiz-state-upcoming {
+            color: #85570c;
+            background: #fff0d2;
+        }
+        .quiz-state-closed {
+            color: #666;
+            background: #eceef2;
+        }
+        .quiz-state-completed {
+            color: #315c96;
+            background: #e7effa;
+        }
+        .quiz-summary-count {
+            color: #777;
+            font-size: 11px;
+        }
+        .quiz-summary-card h3 {
+            margin: 13px 0 6px;
+            color: #202124;
+            font-size: 16px;
+            line-height: 1.4;
+        }
+        .quiz-summary-card > p {
+            margin: 0;
+            color: #666;
+            font-size: 12.5px;
+            line-height: 1.55;
+        }
+        .quiz-summary-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 12px;
+            color: #777;
+            font-size: 11.5px;
+        }
+        .quiz-summary-actions {
+            justify-content: flex-start;
+            flex-wrap: wrap;
+            margin-top: auto;
+            padding-top: 15px;
+        }
+        .quiz-score-pill,
+        .quiz-unavailable-pill {
+            display: inline-flex;
+            padding: 7px 10px;
+            border-radius: 999px;
+            background: #eef1f6;
+            color: #5f6673;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .quiz-answer-note {
+            display: inline-flex;
+            padding: 7px 10px;
+            border-radius: 999px;
+            font-size: 10.5px;
+            font-weight: 700;
+        }
+        .quiz-answer-note.pending {
+            background: #fff0d2;
+            color: #85570c;
+        }
+        .quiz-answer-note.released {
+            background: #e2f5e6;
+            color: #176b2c;
+        }
+        .quiz-view-panel {
+            padding-top: 20px;
+        }
+        .quiz-back-link {
+            margin-bottom: 14px;
+            font-size: 13px;
+            text-decoration: none;
+        }
+        .quiz-view-head {
+            align-items: flex-start;
+        }
+        .quiz-view-head > div:first-child {
+            min-width: 0;
+            flex: 1;
+        }
+        .quiz-view-head h2 {
+            margin: 12px 0 6px;
+            font-size: 25px;
+        }
+        .quiz-view-head p {
+            margin: 0;
+            color: #666;
+            line-height: 1.6;
+        }
+        .quiz-view-meta {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 8px;
+            flex: 0 0 auto;
+        }
+        .quiz-view-meta span {
+            padding: 8px 11px;
+            border-radius: 999px;
+            background: #f3f5f9;
+            color: #6a7280;
+            font-size: 11.5px;
+            white-space: nowrap;
+        }
+        .quiz-view-meta strong {
+            color: #202124;
+        }
+        .quiz-schedule {
+            padding: 11px 13px;
+            margin: 15px 0 20px;
+            border-radius: 9px;
+            background: #f5f7fa;
+            color: #5f6673;
+            font-size: 12.5px;
+        }
+        .quiz-instructions {
+            padding: 12px 14px;
+            margin: 0 0 18px;
+            border-left: 4px solid #8961bb;
+            border-radius: 7px;
+            background: #f5f0fb;
+            color: #53436d;
+            font-size: 13px;
+            line-height: 1.55;
+        }
+        .quiz-attempt-form,
+        .quiz-review-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .quiz-question {
+            padding: 18px;
+            border: 1px solid #e1e4eb;
+            border-radius: 12px;
+            background: #fff;
+        }
+        .quiz-question-head {
+            justify-content: flex-start;
+            flex-wrap: wrap;
+            color: #777;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+        .quiz-question-head strong {
+            margin-left: auto;
+            color: #424958;
+        }
+        .quiz-type-badge {
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: #f0edf8;
+            color: #6d4d98;
+            font-size: 10.5px;
+            font-weight: 600;
+        }
+        .quiz-question h3 {
+            margin: 11px 0 14px;
+            color: #202124;
+            font-size: 16px;
+            line-height: 1.5;
+        }
+        .quiz-question-images {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 0 0 15px;
+        }
+        .quiz-question-images a {
+            display: block;
+            width: min(240px, 100%);
+            overflow: hidden;
+            border: 1px solid #dfe3eb;
+            border-radius: 10px;
+            background: #f5f7fa;
+        }
+        .quiz-question-images img {
+            display: block;
+            width: 100%;
+            max-height: 220px;
+            object-fit: contain;
+        }
+        .quiz-written-field {
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .quiz-written-field > span,
+        .quiz-written-review > span {
+            color: #555d6d;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+        .quiz-written-field textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 11px 12px;
+            border: 1px solid #d9dde6;
+            border-radius: 9px;
+            background: #fbfcfe;
+            color: #30333a;
+            font: inherit;
+            font-size: 13px;
+            line-height: 1.55;
+            resize: vertical;
+        }
+        .quiz-written-field textarea:focus {
+            border-color: #8961bb;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(137, 97, 187, .12);
+        }
+        .quiz-options {
+            display: grid;
+            gap: 8px;
+        }
+        .quiz-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 11px 12px;
+            border: 1px solid #dde1e8;
+            border-radius: 9px;
+            background: #fbfcfe;
+            color: #30333a;
+            font-size: 13px;
+            line-height: 1.45;
+            cursor: pointer;
+        }
+        .quiz-option:hover {
+            border-color: #b9a5d6;
+            background: #faf7fe;
+        }
+        .quiz-option input {
+            width: 17px;
+            height: 17px;
+            margin: 1px 0 0;
+            flex: 0 0 auto;
+            accent-color: #8961bb;
+        }
+        .quiz-option:has(input:checked) {
+            border-color: #8961bb;
+            background: #f4effb;
+        }
+        .quiz-form-error {
+            margin: 0;
+            padding: 11px 13px;
+            border-radius: 8px;
+            background: #ffebee;
+            color: #a21b1b;
+            font-size: 12.5px;
+        }
+        .quiz-submit-row {
+            display: flex;
+            justify-content: flex-end;
+        }
+        .quiz-result-summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin: 0 0 20px;
+        }
+        .quiz-result-summary > div {
+            padding: 15px;
+            border-radius: 11px;
+            background: #f3f5f9;
+        }
+        .quiz-result-summary span {
+            display: block;
+            color: #777;
+            font-size: 10.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+        }
+        .quiz-result-summary strong {
+            display: block;
+            margin-top: 6px;
+            color: #202124;
+            font-size: 22px;
+        }
+        .quiz-result-summary strong small {
+            color: #777;
+            font-size: 13px;
+        }
+        .quiz-result-summary .quiz-result-date {
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .quiz-review-question.correct {
+            border-left: 5px solid #2e9d4d;
+        }
+        .quiz-review-question.incorrect {
+            border-left: 5px solid #d32f2f;
+        }
+        .quiz-review-question.written {
+            border-left: 5px solid #8961bb;
+        }
+        .quiz-written-review {
+            margin-bottom: 12px;
+        }
+        .quiz-written-answer {
+            padding: 12px 13px;
+            margin-top: 7px;
+            border: 1px solid #dfe3eb;
+            border-radius: 8px;
+            background: #fbfcfe;
+            color: #30333a;
+            font-size: 13px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+        }
+        .quiz-review-options {
+            display: grid;
+            gap: 8px;
+        }
+        .quiz-review-option {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
+            padding: 10px 11px;
+            border: 1px solid #e1e4eb;
+            border-radius: 8px;
+            background: #fbfcfe;
+            color: #505663;
+            font-size: 12.5px;
+            line-height: 1.45;
+        }
+        .quiz-review-option.correct {
+            border-color: #b9dfc3;
+            background: #f0f9f2;
+            color: #1d6430;
+        }
+        .quiz-review-option.selected.wrong {
+            border-color: #f0b9b9;
+            background: #fff2f2;
+            color: #9d2525;
+        }
+        .quiz-review-marker {
+            width: 17px;
+            flex: 0 0 17px;
+            font-weight: 700;
+            text-align: center;
+        }
+        .quiz-review-text {
+            min-width: 0;
+            flex: 1;
+        }
+        .quiz-review-tag {
+            flex: 0 0 auto;
+            color: inherit;
+            font-size: 10.5px;
+            font-weight: 700;
+            opacity: .8;
+            white-space: nowrap;
+        }
+        .quiz-explanation {
+            padding: 11px 12px;
+            margin-top: 12px;
+            border-radius: 8px;
+            background: #f5f7fa;
+            color: #5f6673;
+            font-size: 12px;
+            line-height: 1.55;
+        }
+        .quiz-unavailable {
+            padding: 24px;
+            border-radius: 12px;
+            background: #f5f7fa;
+            color: #555d6d;
+            text-align: center;
+        }
+        .quiz-unavailable strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #30333a;
+            font-size: 15px;
+        }
+        .quiz-unavailable p {
+            margin: 0;
+            font-size: 12.5px;
+        }
+        .quiz-answer-pending {
+            padding: 20px;
+            border: 1px dashed #d7c8ea;
+            border-radius: 12px;
+            background: #faf7fe;
+            color: #6a577e;
+            text-align: center;
+        }
+        .quiz-answer-pending strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #46345b;
+            font-size: 15px;
+        }
+        .quiz-answer-pending p {
+            margin: 0;
+            font-size: 12.5px;
+            line-height: 1.55;
+        }
+        .quiz-submitted-only {
+            padding: 34px 24px;
+            border: 1px solid #d9e3f3;
+            border-radius: 14px;
+            background: #f4f8fe;
+            color: #315c96;
+            text-align: center;
+        }
+        .quiz-submitted-only strong {
+            font-size: 18px;
+        }
+        .quiz-review-status {
+            padding: 16px 18px;
+            margin-bottom: 18px;
+            border-left: 4px solid #f0a33a;
+            border-radius: 9px;
+            background: #fff6e7;
+            color: #755317;
+        }
+        .quiz-review-status strong {
+            display: block;
+            margin-bottom: 4px;
+            color: #593d0d;
+            font-size: 14px;
+        }
+        .quiz-review-status p {
+            margin: 0;
+            font-size: 12.5px;
+        }
+        @media (max-width: 700px) {
+            .quiz-view-head {
+                flex-direction: column;
+            }
+            .quiz-view-meta {
+                justify-content: flex-start;
+            }
+            .quiz-result-summary {
+                grid-template-columns: 1fr;
+            }
+            .quiz-review-tag {
+                white-space: normal;
+            }
+        }
     </style>
 </head>
 <body>
@@ -867,6 +1610,7 @@ mysqli_stmt_close($stmtSidebarName);
                             <h2><?php echo esc($c['name']); ?></h2>
                             <p class="meta">Teacher: <?php echo esc($c['teacher_name']); ?></p>
                             <p class="meta">Semester: <?php echo esc($c['semester'] ? $c['semester'] : 'Not specified'); ?></p>
+                            <p class="meta">Quizzes: <?php echo (int) $c['quiz_count']; ?></p>
                         </div>
                         <a class="enter" href="student_courses.php?course_id=<?php echo (int)$c['id']; ?>">
                             Open Course <span aria-hidden="true">&rarr;</span>
@@ -881,6 +1625,330 @@ mysqli_stmt_close($stmtSidebarName);
         <p class="intro">Teacher: <?php echo esc($course['teacher_name']); ?> | <?php echo esc($course['semester']); ?></p>
         <?php if ($notice): ?><div class="notice"><?php echo esc($notice); ?></div><?php endif; ?>
         <?php if ($error): ?><div class="error"><?php echo esc($error); ?></div><?php endif; ?>
+        <?php if ($selectedQuiz): ?>
+            <section class="panel quiz-view-panel">
+                <a class="back quiz-back-link" href="student_courses.php?course_id=<?php echo $courseID; ?>">&larr; Back to course</a>
+                <?php
+                $stateLabels = array(
+                    'completed' => 'Completed',
+                    'available' => 'Open',
+                    'upcoming' => 'Upcoming',
+                    'closed' => 'Closed',
+                );
+                $stateLabel = isset($stateLabels[$selectedQuiz['state']]) ? $stateLabels[$selectedQuiz['state']] : 'Quiz';
+                ?>
+                <div class="quiz-view-head">
+                    <div>
+                        <span class="quiz-state quiz-state-<?php echo esc($selectedQuiz['state']); ?>"><?php echo esc($stateLabel); ?></span>
+                        <h2><?php echo esc($selectedQuiz['title']); ?></h2>
+                        <?php if (!empty($selectedQuiz['description'])): ?>
+                            <p><?php echo nl2br(esc($selectedQuiz['description'])); ?></p>
+                        <?php endif; ?>
+                    </div>
+                    <div class="quiz-view-meta">
+                        <span><strong><?php echo (int) $selectedQuiz['question_count']; ?></strong> questions</span>
+                        <span><strong><?php echo studentQuizFormatPoints($selectedQuiz['total_points']); ?></strong> total points</span>
+                    </div>
+                </div>
+
+                <p class="quiz-schedule">
+                    <?php if ($selectedQuiz['opens_at'] || $selectedQuiz['closes_at']): ?>
+                        <?php echo $selectedQuiz['opens_at'] ? esc(date('d M Y H:i', strtotime($selectedQuiz['opens_at']))) : 'Open'; ?>
+                        –
+                        <?php echo $selectedQuiz['closes_at'] ? esc(date('d M Y H:i', strtotime($selectedQuiz['closes_at']))) : 'No deadline'; ?>
+                    <?php else: ?>
+                        Available anytime while published
+                    <?php endif; ?>
+                </p>
+
+                <?php if ($selectedQuiz['state'] === 'completed' && $selectedQuizAttempt): ?>
+                    <?php if (empty($selectedQuiz['answers_released_at'])): ?>
+                        <div class="quiz-submitted-only">
+                            <strong>Answer submitted.</strong>
+                        </div>
+                    <?php else: ?>
+                        <?php if ($selectedQuizAttempt['attempt_status'] === 'Graded'): ?>
+                            <?php
+                            $attemptScore = (float) $selectedQuizAttempt['attempt_score'];
+                            $attemptMax = (float) $selectedQuizAttempt['attempt_max_score'];
+                            $attemptPercent = $attemptMax > 0 ? round($attemptScore / $attemptMax * 100) : 0;
+                            ?>
+                            <div class="quiz-result-summary">
+                                <div>
+                                    <span>Your score</span>
+                                    <strong><?php echo studentQuizFormatPoints($attemptScore); ?> <small>/ <?php echo studentQuizFormatPoints($attemptMax); ?></small></strong>
+                                </div>
+                                <div>
+                                    <span>Percentage</span>
+                                    <strong><?php echo (int) $attemptPercent; ?>%</strong>
+                                </div>
+                                <div>
+                                    <span>Submitted</span>
+                                    <strong class="quiz-result-date"><?php echo esc(date('d M Y H:i', strtotime($selectedQuizAttempt['attempt_submitted_at']))); ?></strong>
+                                </div>
+                            </div>
+                        <?php else: ?>
+                            <div class="quiz-review-status">
+                                <strong>Written answers are awaiting teacher review.</strong>
+                                <p>Your objective answers and released reference answers are available below.</p>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php if ($selectedQuizGrade): ?>
+                        <div class="quiz-review-list">
+                            <?php $questionNumber = 0; foreach ($selectedQuizQuestions as $questionId => $question): ?>
+                                <?php
+                                $questionNumber++;
+                                $result = isset($selectedQuizGrade['results'][$questionId])
+                                        ? $selectedQuizGrade['results'][$questionId]
+                                        : array('is_written' => false, 'is_correct' => false, 'selected' => array(), 'correct' => array(), 'awarded' => 0);
+                                $isWrittenQuestion = !empty($result['is_written']);
+                                $selectedIds = array_map('intval', $result['selected']);
+                                $reviewClass = $isWrittenQuestion ? 'written' : ($result['is_correct'] ? 'correct' : 'incorrect');
+                                $writtenAnswer = isset($selectedQuizTextAnswers[$questionId])
+                                        ? $selectedQuizTextAnswers[$questionId]
+                                        : array('answer_text' => '', 'awarded_points' => null);
+                                $typeLabel = $isWrittenQuestion
+                                        ? 'Written answer'
+                                        : ($question['type'] === 'Multiple' ? 'Multiple choice' : 'Single choice');
+                                ?>
+                                <article class="quiz-question quiz-review-question <?php echo $reviewClass; ?>">
+                                    <div class="quiz-question-head">
+                                        <span>Question <?php echo $questionNumber; ?></span>
+                                        <span class="quiz-type-badge"><?php echo esc($typeLabel); ?></span>
+                                        <strong>
+                                            <?php if ($isWrittenQuestion): ?>
+                                                <?php if ($writtenAnswer['awarded_points'] !== null): ?>
+                                                    <?php echo studentQuizFormatPoints($writtenAnswer['awarded_points']); ?> / <?php echo studentQuizFormatPoints($question['points']); ?> pts
+                                                <?php else: ?>
+                                                    Awaiting review
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <?php echo studentQuizFormatPoints($result['awarded']); ?> / <?php echo studentQuizFormatPoints($question['points']); ?> pts
+                                            <?php endif; ?>
+                                        </strong>
+                                    </div>
+                                    <h3><?php echo esc($question['text']); ?></h3>
+                                    <?php if (count($question['images']) > 0): ?>
+                                        <div class="quiz-question-images">
+                                            <?php foreach ($question['images'] as $image): ?>
+                                                <a href="quiz_question_image.php?id=<?php echo (int) $image['id']; ?>" target="_blank" rel="noopener">
+                                                    <img src="quiz_question_image.php?id=<?php echo (int) $image['id']; ?>" alt="Question image">
+                                                </a>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if ($isWrittenQuestion): ?>
+                                        <div class="quiz-written-review">
+                                            <span>Your answer</span>
+                                            <div class="quiz-written-answer">
+                                                <?php echo nl2br(htmlspecialchars($writtenAnswer['answer_text'] !== '' ? $writtenAnswer['answer_text'] : 'No answer provided.')); ?>
+                                            </div>
+                                        </div>
+                                        <?php if (!empty($question['explanation'])): ?>
+                                            <div class="quiz-explanation">
+                                                <strong>Reference answer / Explanation:</strong>
+                                                <?php echo nl2br(htmlspecialchars($question['explanation'])); ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <div class="quiz-review-options">
+                                            <?php foreach ($question['options'] as $option): ?>
+                                                <?php
+                                                $isSelected = in_array((int) $option['id'], $selectedIds, true);
+                                                $isCorrectOption = !empty($option['is_correct']);
+                                                $optionClasses = array('quiz-review-option');
+                                                if ($isSelected) $optionClasses[] = 'selected';
+                                                if ($isCorrectOption) $optionClasses[] = 'correct';
+                                                if ($isSelected && !$isCorrectOption) $optionClasses[] = 'wrong';
+                                                ?>
+                                                <div class="<?php echo implode(' ', $optionClasses); ?>">
+                                                    <span class="quiz-review-marker">
+                                                        <?php echo $isSelected ? ($isCorrectOption ? '✓' : '×') : ($isCorrectOption ? '✓' : ''); ?>
+                                                    </span>
+                                                    <span class="quiz-review-text"><?php echo esc($option['text']); ?></span>
+                                                    <span class="quiz-review-tag">
+                                                        <?php
+                                                        if ($isSelected && $isCorrectOption) {
+                                                            echo 'Your answer · Correct';
+                                                        } elseif ($isSelected) {
+                                                            echo 'Your answer';
+                                                        } elseif ($isCorrectOption) {
+                                                            echo 'Correct answer';
+                                                        }
+                                                        ?>
+                                                    </span>
+                                                </div>
+                                            <?php endforeach; ?>
+                                        </div>
+                                        <?php if (!empty($question['explanation'])): ?>
+                                            <div class="quiz-explanation">
+                                                <strong>Explanation:</strong>
+                                                <?php echo htmlspecialchars($question['explanation']); ?>
+                                            </div>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                </article>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                <?php elseif ($selectedQuiz['state'] === 'available'): ?>
+                    <p class="quiz-instructions">
+                        Answer every question, then submit once. Choice answers are graded automatically; written answers are reviewed by your teacher. Answers cannot be changed after submission.
+                    </p>
+                    <form method="post"
+                          id="quizAttemptForm"
+                          class="quiz-attempt-form"
+                          action="student_courses.php?course_id=<?php echo $courseID; ?>&amp;quiz_id=<?php echo (int) $selectedQuiz['id']; ?>">
+                        <input type="hidden" name="csrf" value="<?php echo esc(csrf_token()); ?>">
+                        <input type="hidden" name="submitQuiz" value="1">
+                        <input type="hidden" name="quiz_id" value="<?php echo (int) $selectedQuiz['id']; ?>">
+
+                        <?php $questionNumber = 0; foreach ($selectedQuizQuestions as $questionId => $question): ?>
+                            <?php
+                            $questionNumber++;
+                            $selectedIds = isset($selectedQuizSelected[$questionId])
+                                    ? array_map('intval', $selectedQuizSelected[$questionId])
+                                    : array();
+                            $isWrittenQuestion = $question['type'] === 'Written';
+                            $inputType = $question['type'] === 'Multiple' ? 'checkbox' : 'radio';
+                            $inputName = $question['type'] === 'Multiple'
+                                    ? 'answers[' . $questionId . '][]'
+                                    : 'answers[' . $questionId . ']';
+                            $typeLabel = $isWrittenQuestion
+                                    ? 'Written answer'
+                                    : ($question['type'] === 'Multiple' ? 'Select all that apply' : 'Choose one');
+                            $writtenValue = isset($selectedQuizTextAnswers[$questionId]['answer_text'])
+                                    ? $selectedQuizTextAnswers[$questionId]['answer_text']
+                                    : '';
+                            ?>
+                            <article class="quiz-question" data-question-id="<?php echo (int) $questionId; ?>" data-question-type="<?php echo esc($question['type']); ?>">
+                                <div class="quiz-question-head">
+                                    <span>Question <?php echo $questionNumber; ?></span>
+                                    <span class="quiz-type-badge"><?php echo esc($typeLabel); ?></span>
+                                    <strong><?php echo studentQuizFormatPoints($question['points']); ?> pts</strong>
+                                </div>
+                                <h3><?php echo esc($question['text']); ?></h3>
+                                <?php if (count($question['images']) > 0): ?>
+                                    <div class="quiz-question-images">
+                                        <?php foreach ($question['images'] as $image): ?>
+                                            <a href="quiz_question_image.php?id=<?php echo (int) $image['id']; ?>" target="_blank" rel="noopener">
+                                                <img src="quiz_question_image.php?id=<?php echo (int) $image['id']; ?>" alt="Question image">
+                                            </a>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ($isWrittenQuestion): ?>
+                                    <label class="quiz-written-field">
+                                        <span>Your answer</span>
+                                        <textarea name="written_answers[<?php echo (int) $questionId; ?>]"
+                                                  rows="5"
+                                                  maxlength="5000"
+                                                  placeholder="Type your answer here"><?php echo esc($writtenValue); ?></textarea>
+                                    </label>
+                                <?php else: ?>
+                                    <div class="quiz-options">
+                                        <?php foreach ($question['options'] as $option): ?>
+                                            <?php $isSelected = in_array((int) $option['id'], $selectedIds, true); ?>
+                                            <label class="quiz-option">
+                                                <input type="<?php echo $inputType; ?>"
+                                                       name="<?php echo esc($inputName); ?>"
+                                                       value="<?php echo (int) $option['id']; ?>"
+                                                       <?php echo $isSelected ? 'checked' : ''; ?>>
+                                                <span><?php echo esc($option['text']); ?></span>
+                                            </label>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </article>
+                        <?php endforeach; ?>
+
+                        <p class="quiz-form-error" id="quizFormError" role="alert" hidden>
+                            Please answer every question before submitting.
+                        </p>
+                        <div class="quiz-submit-row">
+                            <button type="submit" class="button">Submit Quiz</button>
+                        </div>
+                    </form>
+                <?php else: ?>
+                    <div class="quiz-unavailable">
+                        <?php if ($selectedQuiz['state'] === 'upcoming'): ?>
+                            <strong>This quiz has not opened yet.</strong>
+                            <p>It opens on <?php echo $selectedQuiz['opens_at'] ? esc(date('d M Y H:i', strtotime($selectedQuiz['opens_at']))) : 'a later date'; ?>.</p>
+                        <?php else: ?>
+                            <strong>This quiz is closed.</strong>
+                            <p>New submissions are no longer accepted.</p>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+            </section>
+        <?php else: ?>
+            <section class="panel" id="quizzes">
+                <h2>Quizzes</h2>
+                <?php if (count($quizzes) === 0): ?>
+                    <p class="muted">No quizzes have been published for this course yet.</p>
+                <?php else: ?>
+                    <div class="quiz-list">
+                        <?php foreach ($quizzes as $quiz): ?>
+                            <?php
+                            $quizStateLabels = array(
+                                'completed' => 'Completed',
+                                'available' => 'Open',
+                                'upcoming' => 'Upcoming',
+                                'closed' => 'Closed',
+                            );
+                            $quizStateLabel = isset($quizStateLabels[$quiz['state']]) ? $quizStateLabels[$quiz['state']] : 'Quiz';
+                            ?>
+                            <article class="quiz-summary-card">
+                                <div class="quiz-summary-top">
+                                    <span class="quiz-state quiz-state-<?php echo esc($quiz['state']); ?>"><?php echo esc($quizStateLabel); ?></span>
+                                    <span class="quiz-summary-count"><?php echo (int) $quiz['question_count']; ?> questions</span>
+                                </div>
+                                <h3><?php echo esc($quiz['title']); ?></h3>
+                                <?php if (!empty($quiz['description'])): ?>
+                                    <p><?php echo esc($quiz['description']); ?></p>
+                                <?php endif; ?>
+                                <div class="quiz-summary-meta">
+                                    <span><?php echo studentQuizFormatPoints($quiz['total_points']); ?> pts</span>
+                                    <?php if ($quiz['opens_at'] || $quiz['closes_at']): ?>
+                                        <span>
+                                            <?php echo $quiz['opens_at'] ? esc(date('d M Y H:i', strtotime($quiz['opens_at']))) : 'Open'; ?>
+                                            –
+                                            <?php echo $quiz['closes_at'] ? esc(date('d M Y H:i', strtotime($quiz['closes_at']))) : 'No deadline'; ?>
+                                        </span>
+                                    <?php else: ?>
+                                        <span>No schedule set</span>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="quiz-summary-actions">
+                                    <?php if ($quiz['state'] === 'completed'): ?>
+                                        <?php if (empty($quiz['answers_released_at'])): ?>
+                                            <span class="quiz-answer-note pending">Submitted</span>
+                                            <a class="button" href="student_courses.php?course_id=<?php echo $courseID; ?>&amp;quiz_id=<?php echo (int) $quiz['id']; ?>">View Submission</a>
+                                        <?php else: ?>
+                                            <?php if ($quiz['attempt_status'] === 'Graded'): ?>
+                                                <span class="quiz-score-pill">Score <?php echo studentQuizFormatPoints($quiz['attempt_score']); ?> / <?php echo studentQuizFormatPoints($quiz['attempt_max_score']); ?></span>
+                                            <?php else: ?>
+                                                <span class="quiz-answer-note pending">Awaiting teacher review</span>
+                                            <?php endif; ?>
+                                            <span class="quiz-answer-note released">Answers available</span>
+                                            <a class="button" href="student_courses.php?course_id=<?php echo $courseID; ?>&amp;quiz_id=<?php echo (int) $quiz['id']; ?>">View Answers</a>
+                                        <?php endif; ?>
+                                    <?php elseif ($quiz['state'] === 'available'): ?>
+                                        <a class="button" href="student_courses.php?course_id=<?php echo $courseID; ?>&amp;quiz_id=<?php echo (int) $quiz['id']; ?>">Start Quiz</a>
+                                    <?php elseif ($quiz['state'] === 'upcoming'): ?>
+                                        <span class="quiz-unavailable-pill">Opens later</span>
+                                    <?php else: ?>
+                                        <span class="quiz-unavailable-pill">Closed</span>
+                                    <?php endif; ?>
+                                </div>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </section>
         <section class="panel"><h2>Course Materials</h2>
             <?php if (!$materials): ?><p class="muted">No materials uploaded by the teacher yet.</p><?php endif; ?>
             <?php foreach ($materials as $m): ?>
@@ -906,10 +1974,10 @@ mysqli_stmt_close($stmtSidebarName);
                         <p class="warning">Submission closed.</p>
                     <?php else: ?>
                         <form class="submission-form" method="post" enctype="multipart/form-data" action="student_courses.php?course_id=<?php echo $courseID; ?>">
-                            <input type="hidden" name="csrf" value="<?php echo esc($_SESSION['course_csrf']); ?>">
+                            <input type="hidden" name="csrf" value="<?php echo esc(csrf_token()); ?>">
                             <input type="hidden" name="homework_id" value="<?php echo (int)$hw['id']; ?>">
-                            <label for="answer_<?php echo (int)$hw['id']; ?>">Upload completed homework (max 20 MB)</label>
-                            <input id="answer_<?php echo (int)$hw['id']; ?>" type="file" name="answer" required accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip,.png,.jpg,.jpeg">
+                            <label for="answer_<?php echo (int)$hw['id']; ?>">Upload completed homework (max <?php echo htmlspecialchars(teamboxUploadProfile('standard')['max_label'], ENT_QUOTES, 'UTF-8'); ?>)</label>
+                            <input id="answer_<?php echo (int)$hw['id']; ?>" type="file" name="answer" required accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>">
                             <label for="comment_<?php echo (int)$hw['id']; ?>">Comment (optional)</label>
                             <textarea id="comment_<?php echo (int)$hw['id']; ?>" name="comment" maxlength="2000" placeholder="Message to teacher"></textarea>
                             <button type="submit"><?php echo $submitted ? 'Replace Submission' : 'Submit Homework'; ?></button>
@@ -918,8 +1986,37 @@ mysqli_stmt_close($stmtSidebarName);
                 </div>
             <?php endforeach; ?>
         </section>
+        <?php endif; ?>
     <?php endif; ?>
 </main>
+<script>
+    (function () {
+        var form = document.getElementById('quizAttemptForm');
+        var error = document.getElementById('quizFormError');
+        if (!form) return;
+
+        form.addEventListener('submit', function (event) {
+            var firstMissing = null;
+            form.querySelectorAll('.quiz-question').forEach(function (question) {
+                var isWritten = question.getAttribute('data-question-type') === 'Written';
+                var answer = question.querySelector('textarea[name^="written_answers"]');
+                var answered = isWritten
+                    ? !!(answer && answer.value.trim() !== '')
+                    : !!question.querySelector('input:checked');
+                if (!answered && !firstMissing) {
+                    firstMissing = question;
+                }
+            });
+            if (firstMissing) {
+                event.preventDefault();
+                if (error) error.hidden = false;
+                firstMissing.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (error) error.hidden = true;
+        });
+    })();
+</script>
 <script>
     (function () {
         var toggle = document.getElementById('sidebarToggle');

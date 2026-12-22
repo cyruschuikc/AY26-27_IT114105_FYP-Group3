@@ -7,6 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/assessment_helpers.php';
 /** @var mysqli $conn */
 
 if (!isset($_SESSION['userID'])) {
@@ -32,32 +33,14 @@ if ($teacherId <= 0) {
     exit;
 }
 
-$dimensions = array(
-    'task_completion' => 'Task Completion',
-    'work_quality' => 'Work Quality',
-    'team_contribution' => 'Team Contribution',
-    'communication_collaboration' => 'Communication & Collaboration',
-);
-
 $projects = array();
+$eligibleProjectSql = teamboxAssessmentEligibleSql('p');
 $stmt = mysqli_prepare($conn, "
     SELECT p.id, p.name, c.code AS course_code, c.name AS course_name
     FROM `projects` p
     LEFT JOIN `courses` c ON c.id = p.course_id
     WHERE p.supervisor_id = ?
-      AND p.status = 'Completed'
-      AND p.progress = 100
-      AND EXISTS (
-          SELECT 1
-          FROM `milestones` m
-          WHERE m.project_id = p.id
-      )
-      AND NOT EXISTS (
-          SELECT 1
-          FROM `milestones` m
-          WHERE m.project_id = p.id
-            AND m.status <> 'Completed'
-      )
+      AND {$eligibleProjectSql}
     ORDER BY p.name, p.id
 ");
 mysqli_stmt_bind_param($stmt, "i", $teacherId);
@@ -132,12 +115,9 @@ if ($groupId > 0) {
     $stmt = mysqli_prepare($conn, "
         SELECT
             reviewee_student_id,
-            COUNT(*) AS review_count,
-            AVG(task_completion) AS task_completion,
-            AVG(work_quality) AS work_quality,
-            AVG(team_contribution) AS team_contribution,
-            AVG(communication_collaboration) AS communication_collaboration,
-            MAX(updated_at) AS last_submitted
+            COUNT(CASE WHEN is_submitted = 1 THEN 1 END) AS review_count,
+            AVG(CASE WHEN is_submitted = 1 THEN score END) AS average_score,
+            MAX(CASE WHEN is_submitted = 1 THEN submitted_at END) AS last_submitted
         FROM `peer_assessment_scores`
         WHERE project_id = ?
           AND group_id = ?
@@ -157,17 +137,16 @@ if ($groupId > 0) {
             pr.reviewee_student_id,
             pr.reviewer_student_id,
             reviewer.username AS reviewer_name,
-            pr.task_completion,
-            pr.work_quality,
-            pr.team_contribution,
-            pr.communication_collaboration,
-            pr.updated_at
+            pr.score,
+            pr.comment,
+            pr.submitted_at
         FROM `peer_assessment_scores` pr
         INNER JOIN `students` reviewer_student ON reviewer_student.id = pr.reviewer_student_id
         INNER JOIN `users` reviewer ON reviewer.id = reviewer_student.user_id
         WHERE pr.project_id = ?
           AND pr.group_id = ?
           AND pr.reviewer_student_id <> pr.reviewee_student_id
+          AND pr.is_submitted = 1
         ORDER BY pr.reviewee_student_id, reviewer.username
     ");
     mysqli_stmt_bind_param($stmt, "ii", $projectId, $groupId);
@@ -210,9 +189,9 @@ $selectedGroupName = $groupId > 0 ? $groups[$groupId]['name'] : '';
             <div>
                 <div class="assessment-breadcrumb">Teaching / Assessments</div>
                 <h1>Assessments</h1>
-                <p class="subtitle">Review anonymous peer feedback by dimension. Rankings and weighted totals are not calculated.</p>
+                <p class="subtitle">Review submitted anonymous peer scores and comments. Rankings and weighted totals are not calculated.</p>
             </div>
-            <span class="assessment-scale">Each dimension: 1–10</span>
+            <span class="assessment-scale">Peer score: 1–10</span>
         </div>
 
         <?php if (count($projects) === 0): ?>
@@ -301,20 +280,15 @@ $selectedGroupName = $groupId > 0 ? $groups[$groupId]['name'] : '';
                                         </span>
                                     </header>
 
-                                    <div class="assessment-score-grid">
-                                        <?php foreach ($dimensions as $key => $label): ?>
-                                            <div class="assessment-score-field">
-                                                <span class="assessment-dimension"><?= htmlspecialchars($label) ?></span>
-                                                <span class="assessment-peer-value">
-                                                    Peer
-                                                    <strong>
-                                                        <?= $summary && $summary[$key] !== null
-                                                            ? number_format((float) $summary[$key], 1)
-                                                            : '—' ?>
-                                                    </strong>
-                                                </span>
-                                            </div>
-                                        <?php endforeach; ?>
+                                    <div class="assessment-score-summary">
+                                        <span>Peer average</span>
+                                        <strong>
+                                            <?= $summary && $summary['average_score'] !== null
+                                                ? number_format((float) $summary['average_score'], 1)
+                                                : '—' ?>
+                                            <small>/ 10</small>
+                                        </strong>
+                                        <p>Based on submitted anonymous peer reviews. Reviewer names are visible only to teachers.</p>
                                     </div>
 
                                     <details class="assessment-review-detail">
@@ -332,18 +306,18 @@ $selectedGroupName = $groupId > 0 ? $groups[$groupId]['name'] : '';
                                                     <thead>
                                                         <tr>
                                                             <th>Reviewer</th>
-                                                            <?php foreach ($dimensions as $label): ?>
-                                                                <th><?= htmlspecialchars($label) ?></th>
-                                                            <?php endforeach; ?>
+                                                            <th>Score</th>
+                                                            <th>Comment</th>
+                                                            <th>Submitted</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
                                                         <?php foreach ($reviews as $review): ?>
                                                             <tr>
                                                                 <td><?= htmlspecialchars($review['reviewer_name']) ?></td>
-                                                                <?php foreach ($dimensions as $key => $label): ?>
-                                                                    <td><?= (int) $review[$key] ?></td>
-                                                                <?php endforeach; ?>
+                                                                <td><strong><?= (int) $review['score'] ?> / 10</strong></td>
+                                                                <td class="assessment-review-comment"><?= nl2br(htmlspecialchars($review['comment'] ?: '—')) ?></td>
+                                                                <td><?= $review['submitted_at'] ? date('d M Y H:i', strtotime($review['submitted_at'])) : '—' ?></td>
                                                             </tr>
                                                         <?php endforeach; ?>
                                                     </tbody>

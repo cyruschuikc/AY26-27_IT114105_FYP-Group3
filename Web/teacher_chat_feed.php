@@ -54,6 +54,23 @@ $maxId   = $afterId;
 foreach ($rows as $m) {
     $ts         = strtotime($m['created_at']);
     $senderName = $m['sender_name'] ?: 'Unknown';
+    $attachmentsOut = array();
+    foreach ($m['attachments'] as $attachment) {
+        $attachmentMeta = teacherChatAttachmentMeta(
+            $attachment['file_name'],
+            $attachment['file_type']
+        );
+        $attachmentsOut[] = array(
+            'id' => (int) $attachment['id'],
+            'name' => (string) $attachment['file_name'],
+            'size' => (string) $attachment['file_size'],
+            'type' => (string) $attachment['file_type'],
+            'kind' => $attachmentMeta['kind'],
+            'label' => $attachmentMeta['label'],
+            'extension' => $attachmentMeta['extension'],
+        );
+    }
+    $firstAttachment = count($attachmentsOut) > 0 ? $attachmentsOut[0] : null;
 
     $roleLabel = 'Member';
     if ($m['sender_role'] === 'teacher') {
@@ -73,10 +90,13 @@ foreach ($rows as $m) {
         'time_label'      => date('H:i', $ts),
         'day'             => date('Y-m-d', $ts),
         'day_label'       => date('d M Y', $ts),
-        'attachment_id'   => (int) $m['attachment_id'],
-        'attachment_name' => (string) $m['attachment_name'],
-        'attachment_size' => (string) $m['attachment_size'],
-        'attachment_type' => (string) $m['attachment_type'],
+        'attachment_id'   => $firstAttachment ? $firstAttachment['id'] : 0,
+        'attachment_name' => $firstAttachment ? $firstAttachment['name'] : '',
+        'attachment_size' => $firstAttachment ? $firstAttachment['size'] : '',
+        'attachment_type' => $firstAttachment ? $firstAttachment['type'] : '',
+        'attachment_kind' => $firstAttachment ? $firstAttachment['kind'] : 'file',
+        'attachment_label' => $firstAttachment ? $firstAttachment['label'] : 'FILE',
+        'attachments'     => $attachmentsOut,
     );
 
     if ((int) $m['id'] > $maxId) {

@@ -68,25 +68,28 @@ if (!$grp) {
 }
 $projectID = (int)$grp['project_id'];
 
-// Check uploaded file
-if (!isset($_FILES['sharedFile'])) {
-    header('Location: student_files.php?group_id=' . $groupID . '&msg=nofile');
-    exit;
-}
-
-if ($_FILES['sharedFile']['error'] !== UPLOAD_ERR_OK) {
-    if (in_array($_FILES['sharedFile']['error'], array(UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE), true)) {
-        header('Location: student_files.php?group_id=' . $groupID . '&msg=uploadfail');
-        exit;
+// Validate against the shared Web upload rules.
+$validation = teamboxUploadValidate(
+    isset($_FILES['sharedFile']) ? $_FILES['sharedFile'] : null,
+    'standard'
+);
+if (!$validation['ok']) {
+    $code = 'uploadfail';
+    if ($validation['code'] === 'missing') {
+        $code = 'nofile';
+    } elseif ($validation['code'] === 'bad_extension') {
+        $code = 'badext';
+    } elseif ($validation['code'] === 'too_large') {
+        $code = 'toobig';
     }
-    header('Location: student_files.php?group_id=' . $groupID . '&msg=nofile');
+    header('Location: student_files.php?group_id=' . $groupID . '&msg=' . $code);
     exit;
 }
 
-$file     = $_FILES['sharedFile'];
-$origName = $file['name'];
-$fileSize = $file['size'];
-$tmpPath  = $file['tmp_name'];
+$origName = $validation['file_name'];
+$fileSize = $validation['size'];
+$tmpPath  = $validation['tmp_name'];
+$ext      = $validation['extension'];
 
 // Display name (can be renamed) and notes
 $displayName = trim(isset($_POST['displayName']) ? $_POST['displayName'] : '');
@@ -99,46 +102,16 @@ if ($notes === '') {
     $notes = null;
 }
 
-// Allowed extensions
-$allowedExt = array(
-    'pdf', 'doc', 'docx', 'ppt', 'pptx',
-    'xls', 'xlsx', 'png', 'jpg', 'jpeg',
-    'txt', 'zip', 'fig', 'sql', 'ipynb'
-);
-$ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-
-if (!in_array($ext, $allowedExt, true)) {
-    header('Location: student_files.php?group_id=' . $groupID . '&msg=badext');
-    exit;
-}
-
 // Save to uploads/chat_files/
 $uploadDir = __DIR__ . '/uploads/chat_files/';
-if (!is_dir($uploadDir)) {
-    if (!mkdir($uploadDir, 0777, true) && !is_dir($uploadDir)) {
-        header('Location: student_files.php?group_id=' . $groupID . '&msg=uploadfail');
-        exit;
-    }
-}
-
-$storedName = 'shared' . $groupID . '_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-$targetPath = $uploadDir . $storedName;
-
-if (!move_uploaded_file($tmpPath, $targetPath)) {
+$stored = teamboxUploadStoreFile($tmpPath, $uploadDir, 'shared_' . $groupID, $ext);
+if (!$stored['ok']) {
     header('Location: student_files.php?group_id=' . $groupID . '&msg=uploadfail');
     exit;
 }
-
-if (!function_exists('formatBytes')) {
-    function formatBytes($bytes) {
-        if ($bytes < 1024)               return $bytes . ' B';
-        if ($bytes < 1024 * 1024)        return round($bytes / 1024, 1) . ' KB';
-        if ($bytes < 1024 * 1024 * 1024) return round($bytes / 1024 / 1024, 1) . ' MB';
-        return round($bytes / 1024 / 1024 / 1024, 2) . ' GB';
-    }
-}
-
-$sizeText = formatBytes($fileSize);
+$storedName = $stored['stored_name'];
+$targetPath = $stored['path'];
+$sizeText = teamboxUploadFormatBytes($fileSize);
 $fileType = strtoupper($ext);
 
 // Insert into files (task_id = NULL = standalone file)

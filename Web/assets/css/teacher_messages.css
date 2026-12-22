@@ -255,16 +255,17 @@
     gap: 5px;
     margin-top: 5px;
     padding: 5px 9px;
+    border: 1px solid var(--line);
     border-radius: var(--r-item);
-    background: rgba(20, 20, 25, .06);
-    color: var(--ink);
+    background: var(--surface-solid);
+    color: var(--ink-2);
     font-size: 12px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    text-decoration: none;
 }
-.msg-row.me .msg-attach {
-    background: rgba(255, 255, 255, 0.16);
-    color: #fff;
+.msg-attach:hover {
+    border-color: var(--line-strong);
+    background: var(--sunken);
+    color: var(--ink);
 }
 .teacher-msg-image {
     width: min(280px, 100%);
@@ -303,6 +304,91 @@
 .teacher-msg-image > div span {
     flex: 0 0 auto;
     color: var(--muted);
+}
+.teacher-message-attachments {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: min(320px, 100%);
+    margin-top: 6px;
+}
+.teacher-message-attachments .teacher-msg-image,
+.teacher-message-attachments .msg-file-card {
+    margin-top: 0;
+}
+.msg-row.me .teacher-message-attachments {
+    align-items: flex-end;
+}
+.msg-file-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: min(320px, 100%);
+    margin-top: 6px;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-item);
+    background: var(--surface-solid);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.msg-file-card:hover {
+    border-color: var(--line-strong);
+    background: var(--rail);
+}
+.msg-file-icon {
+    position: relative;
+    display: grid;
+    width: 42px;
+    height: 48px;
+    flex: 0 0 42px;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 9px;
+    background: var(--sunken);
+    color: var(--ink-2);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: .04em;
+}
+.msg-file-icon::after {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    border-bottom-left-radius: 5px;
+    background: rgba(255, 255, 255, .72);
+    box-shadow: -1px 1px 0 rgba(20, 20, 25, .08);
+    content: "";
+}
+.msg-file-pdf .msg-file-icon { background: #fde8e8; color: #b9363a; }
+.msg-file-word .msg-file-icon { background: #e7eefc; color: #2052ad; }
+.msg-file-sheet .msg-file-icon { background: #e4f5e9; color: #247a43; }
+.msg-file-slides .msg-file-icon { background: #fff0e4; color: #b45a19; }
+.msg-file-archive .msg-file-icon { background: #efe8fa; color: #6d42a1; }
+.msg-file-code .msg-file-icon { background: #e7edf5; color: #334f76; }
+.msg-file-text .msg-file-icon { background: #edf0f3; color: #526070; }
+.msg-file-image .msg-file-icon { background: #e2f4f3; color: #18776f; }
+.msg-file-info {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+}
+.msg-file-info strong {
+    overflow: hidden;
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 650;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.msg-file-info small {
+    color: var(--muted);
+    font-size: 11px;
 }
 
 /* ---------- pinned announcement ---------- */
@@ -431,11 +517,10 @@
     background: var(--accent);
     color: #fff;
 }
-.teacher-selected-file {
+.teacher-selected-files {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
     padding: 7px 10px;
     border: 1px dashed var(--line-strong);
     border-radius: var(--r-item);
@@ -443,18 +528,32 @@
     color: var(--ink-2);
     font-size: 12px;
 }
-.teacher-selected-file[hidden] { display: none; }
-.teacher-selected-file-name {
+.teacher-selected-files[hidden] { display: none; }
+.teacher-selected-file-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 230px;
+    padding: 4px 6px 4px 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--surface-solid);
+}
+.teacher-selected-file-item span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.teacher-selected-file button {
+.teacher-selected-file-item button {
     flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--muted);
     font-size: 14px;
+    line-height: 1;
     cursor: pointer;
 }
 .teacher-emoji-picker {
@@ -563,7 +662,7 @@
 @media (max-width: 900px) {
     .chat-attach-button,
     .teacher-emoji-button,
-    .teacher-selected-file,
+    .teacher-selected-files,
     .teacher-emoji-picker {
         display: none !important;
     }

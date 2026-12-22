@@ -361,11 +361,15 @@ if (isset($_GET['msg'])) {
             $flashType = 'error';
             break;
         case 'badext':
-            $flashMsg  = 'File type not allowed.';
+            $flashMsg  = 'File type is not allowed.';
+            $flashType = 'error';
+            break;
+        case 'toobig':
+            $flashMsg  = 'Each file must be ' . teamboxUploadProfile('standard')['max_label'] . ' or smaller.';
             $flashType = 'error';
             break;
         case 'uploadfail':
-            $flashMsg  = 'Upload failed. Please try again.';
+            $flashMsg  = 'The selected file could not be uploaded.';
             $flashType = 'error';
             break;
         case 'foldercreated':
@@ -1779,6 +1783,8 @@ mysqli_stmt_close($sidebarNameStmt);
                                         <input
                                                 type="file"
                                                 name="folderFile"
+                                                accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>"
+                                                title="Maximum <?php echo htmlspecialchars(teamboxUploadProfile('standard')['max_label'], ENT_QUOTES, 'UTF-8'); ?>"
                                                 required
                                                 onchange="if (this.files.length) this.form.submit();"
                                         >
@@ -1855,7 +1861,7 @@ mysqli_stmt_close($sidebarNameStmt);
             <div class="upload-area">
                 <div class="upload-icon">+</div>
                 <h3>Select a project file</h3>
-                <p>Supported: PDF, DOCX, PPTX, XLSX, PNG, JPG, SQL, ZIP, FIG, IPYNB</p>
+                <p>Supported: PDF, Office, text, ZIP, images, FIG, SQL and IPYNB · Maximum <?php echo htmlspecialchars(teamboxUploadProfile('standard')['max_label'], ENT_QUOTES, 'UTF-8'); ?></p>
 
                 <form action="upload_shared_file.php" method="post"
                       enctype="multipart/form-data" class="upload-form" id="uploadForm">
@@ -1866,7 +1872,7 @@ mysqli_stmt_close($sidebarNameStmt);
                         <label for="fileUpload" class="upload-btn">Choose File</label>
                         <input type="file" id="fileUpload" name="sharedFile"
                                class="file-input"
-                               accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip,.fig,.sql,.ipynb"
+                               accept="<?php echo htmlspecialchars(teamboxUploadAccept('standard'), ENT_QUOTES, 'UTF-8'); ?>"
                                onchange="onSharedFileSelected()">
 
                         <button type="submit" class="submit-upload" id="submitUpload" disabled>

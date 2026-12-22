@@ -693,7 +693,8 @@ CREATE TABLE `files` (
   `folder_id` int(11) DEFAULT NULL,
   `task_id` int(11) DEFAULT NULL,
   `contribution_id` int(11) DEFAULT NULL,
-  `uploader_id` int(11) NOT NULL,
+  `uploader_id` int(11) DEFAULT NULL,
+  `uploader_teacher_id` int(11) DEFAULT NULL,
   `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `display_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text COLLATE utf8mb4_unicode_ci,
@@ -1329,6 +1330,7 @@ CREATE TABLE `projects` (
   `period_end` date DEFAULT NULL,
   `status` enum('Recruiting','Waiting_Send','Voting','Executing','Completed','Archived') COLLATE utf8mb4_unicode_ci DEFAULT 'Recruiting',
   `progress` int(11) DEFAULT '0',
+  `completed_at` datetime DEFAULT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
   `requirements` text COLLATE utf8mb4_unicode_ci,
   `team_mode` enum('Free','Random','Teacher_Assigned') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Free',
@@ -1360,6 +1362,35 @@ INSERT INTO `projects` (`id`, `name`, `category`, `topic_mode`, `assessment_scop
 (8, 'ITE4116M_CY-2B_Final Year Project', 'Final Year Project', 'Self', NULL, NULL, 1, 8, 5, '2026-09-01', '2027-01-31', 'Executing', 20, 'Final Year Project workspace for CY-2B. Each team proposes and develops its own topic.', 'Students work in teams of four and submit progress through TeamBox.', 'Free', '2026-11-11', 0, 4, '[\"invite\",\"remove\",\"rename\",\"assign\",\"submit\"]', 'Lock', 'Course', 3, 1, 0, NULL, '2026-10-20 13:29:03'),
 (9, 'ITE4116M_CY-1A_Assignment', 'Assignment', 'Multi', 'EA', 3, 1, 5, 1, '2026-10-31', '2027-02-20', 'Recruiting', 0, NULL, NULL, 'Free', '2026-11-14', 0, 4, '[\"invite\",\"rename\",\"assign\",\"submit\"]', 'Lock', 'Course', 3, 1, 0, NULL, '2026-10-31 17:20:03'),
 (10, 'ABC', 'CA', 'Fixed', 'CA', 20, 1, 4, 1, '2026-11-14', '2027-03-06', 'Waiting_Send', 0, 'DDDDDD', NULL, 'Free', '2026-11-28', 0, 4, '[\"invite\",\"rename\",\"assign\",\"submit\"]', 'Lock', 'Course', 3, 1, 0, NULL, '2026-11-14 14:05:24');
+
+-- --------------------------------------------------------
+
+--
+-- 觸發器 `projects`
+--
+DROP TRIGGER IF EXISTS `trg_projects_completed_at_insert`;
+DROP TRIGGER IF EXISTS `trg_projects_completed_at_update`;
+
+CREATE TRIGGER `trg_projects_completed_at_insert`
+BEFORE INSERT ON `projects`
+FOR EACH ROW
+SET NEW.`completed_at` = IF(
+    NEW.`status` = 'Completed' AND NEW.`completed_at` IS NULL,
+    NOW(),
+    NEW.`completed_at`
+);
+
+CREATE TRIGGER `trg_projects_completed_at_update`
+BEFORE UPDATE ON `projects`
+FOR EACH ROW
+SET NEW.`completed_at` = CASE
+    WHEN NEW.`status` = 'Completed' AND OLD.`status` <> 'Completed' THEN NOW()
+    WHEN NEW.`status` = 'Completed' AND NEW.`completed_at` IS NULL THEN NOW()
+    WHEN NEW.`status` <> 'Completed'
+         AND OLD.`status` = 'Completed'
+         AND NEW.`status` <> 'Archived' THEN NULL
+    ELSE NEW.`completed_at`
+END;
 
 -- --------------------------------------------------------
 
@@ -2995,10 +3026,13 @@ ALTER TABLE `files`
   ADD CONSTRAINT `files_ibfk_1` FOREIGN KEY (`project_id`) REFERENCES `projects` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `files_ibfk_2` FOREIGN KEY (`group_id`) REFERENCES `groups` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `files_ibfk_3` FOREIGN KEY (`uploader_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_files_uploader_teacher` FOREIGN KEY (`uploader_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `files_ibfk_4` FOREIGN KEY (`reviewed_by`) REFERENCES `teachers` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `files_ibfk_task` FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_files_contribution` FOREIGN KEY (`contribution_id`) REFERENCES `contributions` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fk_files_folder` FOREIGN KEY (`folder_id`) REFERENCES `file_folders` (`id`) ON DELETE SET NULL;
+  ADD CONSTRAINT `fk_files_folder` FOREIGN KEY (`folder_id`) REFERENCES `file_folders` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `chk_files_single_uploader`
+    CHECK ((`uploader_id` IS NOT NULL) <> (`uploader_teacher_id` IS NOT NULL));
 
 --
 -- 資料表的 Constraints `file_folders`
@@ -3212,6 +3246,367 @@ ALTER TABLE `word_document_shares`
   ADD CONSTRAINT `fk_word_share_document` FOREIGN KEY (`document_id`) REFERENCES `word_documents` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_word_share_shared_by` FOREIGN KEY (`shared_by_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_word_share_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
+
+CREATE TABLE `quizzes` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `teacher_id` int(11) NOT NULL,
+  `course_id` int(11) DEFAULT NULL,
+  `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` enum('Draft','Published','Closed') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Draft',
+  `opens_at` datetime DEFAULT NULL,
+  `closes_at` datetime DEFAULT NULL,
+  `answers_released_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_quizzes_teacher` (`teacher_id`),
+  KEY `idx_quizzes_course` (`course_id`),
+  CONSTRAINT `fk_quizzes_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `teachers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quizzes_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_questions` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `quiz_id` int(11) NOT NULL,
+  `question_text` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `question_type` enum('Single','Multiple','Written') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Single',
+  `points` decimal(5,2) NOT NULL DEFAULT 1.00,
+  `position` int(11) NOT NULL DEFAULT 1,
+  `explanation` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_quiz_questions_quiz` (`quiz_id`,`position`),
+  CONSTRAINT `fk_quiz_questions_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_options` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `question_id` int(11) NOT NULL,
+  `option_text` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_correct` tinyint(1) NOT NULL DEFAULT 0,
+  `position` int(11) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `idx_quiz_options_question` (`question_id`,`position`),
+  CONSTRAINT `fk_quiz_options_question` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_attempts` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `quiz_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `score` decimal(8,2) NOT NULL DEFAULT 0.00,
+  `max_score` decimal(8,2) NOT NULL DEFAULT 0.00,
+  `status` enum('Pending_Review','Graded') NOT NULL DEFAULT 'Graded',
+  `graded_at` datetime DEFAULT NULL,
+  `submitted_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_quiz_attempt_student` (`quiz_id`,`student_id`),
+  KEY `idx_quiz_attempts_student` (`student_id`),
+  CONSTRAINT `fk_quiz_attempts_quiz` FOREIGN KEY (`quiz_id`) REFERENCES `quizzes` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quiz_attempts_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_attempt_selected_options` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `attempt_id` int(11) NOT NULL,
+  `question_id` int(11) NOT NULL,
+  `option_id` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attempt_question_option` (`attempt_id`,`question_id`,`option_id`),
+  KEY `idx_quiz_selected_question` (`question_id`),
+  KEY `idx_quiz_selected_option` (`option_id`),
+  CONSTRAINT `fk_quiz_selected_attempt` FOREIGN KEY (`attempt_id`) REFERENCES `quiz_attempts` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quiz_selected_question` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quiz_selected_option` FOREIGN KEY (`option_id`) REFERENCES `quiz_options` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_question_images` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `question_id` int(11) NOT NULL,
+  `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `stored_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mime_type` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `position` tinyint(3) UNSIGNED NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_quiz_question_images_question` (`question_id`,`position`),
+  CONSTRAINT `fk_quiz_question_images_question` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `quiz_attempt_text_answers` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `attempt_id` int(11) NOT NULL,
+  `question_id` int(11) NOT NULL,
+  `answer_text` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `awarded_points` decimal(5,2) DEFAULT NULL,
+  `graded_by_teacher_id` int(11) DEFAULT NULL,
+  `graded_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attempt_text_question` (`attempt_id`,`question_id`),
+  KEY `idx_quiz_text_grading_teacher` (`graded_by_teacher_id`),
+  CONSTRAINT `fk_quiz_text_attempt` FOREIGN KEY (`attempt_id`) REFERENCES `quiz_attempts` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quiz_text_question` FOREIGN KEY (`question_id`) REFERENCES `quiz_questions` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_quiz_text_teacher` FOREIGN KEY (`graded_by_teacher_id`) REFERENCES `teachers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Teacher Courses demo data
+SET @tc_teacher_user = (SELECT `id` FROM `users` WHERE `username` = 'Esther Yuen' LIMIT 1);
+SET @tc_teacher = (SELECT `id` FROM `teachers` WHERE `user_id` = @tc_teacher_user LIMIT 1);
+SET @tc_course_fyp = (SELECT `id` FROM `courses` WHERE `code` = 'ITE4116M' AND `teacher_id` = @tc_teacher LIMIT 1);
+SET @tc_course_web = (SELECT `id` FROM `courses` WHERE `code` = 'ITE3118' AND `teacher_id` = @tc_teacher LIMIT 1);
+
+INSERT INTO `course_materials`
+    (`course_id`, `title`, `description`, `file_name`, `stored_name`, `uploaded_by`)
+SELECT @tc_course_fyp, 'Final Year Project Handbook 2026/27',
+       'Project scope, supervision expectations, milestone reviews, and final submission requirements.',
+       'Final Year Project Handbook 2026-27.txt', 'material_1_a91f6c2d0b7e4831.txt', @tc_teacher
+FROM DUAL WHERE @tc_course_fyp IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM `course_materials` WHERE `course_id` = @tc_course_fyp AND `title` = 'Final Year Project Handbook 2026/27'
+);
+
+INSERT INTO `course_materials`
+    (`course_id`, `title`, `description`, `file_name`, `stored_name`, `uploaded_by`)
+SELECT @tc_course_fyp, 'FYP Presentation Checklist',
+       'A short checklist for preparing the interim and final project demonstrations.',
+       'FYP Presentation Checklist.txt', 'material_1_4c8e2a7d91f05b63.txt', @tc_teacher
+FROM DUAL WHERE @tc_course_fyp IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM `course_materials` WHERE `course_id` = @tc_course_fyp AND `title` = 'FYP Presentation Checklist'
+);
+
+INSERT INTO `course_materials`
+    (`course_id`, `title`, `description`, `file_name`, `stored_name`, `uploaded_by`)
+SELECT @tc_course_web, 'Local Development Setup Guide',
+       'Quick setup notes for Apache, MySQL, project placement, and database import.',
+       'Local Development Setup Guide.txt', 'material_2_7b3d9e1a5f62c804.txt', @tc_teacher
+FROM DUAL WHERE @tc_course_web IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM `course_materials` WHERE `course_id` = @tc_course_web AND `title` = 'Local Development Setup Guide'
+);
+
+INSERT INTO `course_homework`
+    (`course_id`, `title`, `instructions`, `due_at`, `file_name`, `stored_name`, `created_by`)
+SELECT @tc_course_fyp, 'Project Proposal Submission',
+       'Upload your team proposal covering the problem, target users, proposed features, technology stack, milestones, and team responsibilities.',
+       '2027-02-15 23:59:00', 'Project Proposal Template.txt', 'homework_1_d42a8c6f13e9b705.txt', @tc_teacher
+FROM DUAL WHERE @tc_course_fyp IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM `course_homework` WHERE `course_id` = @tc_course_fyp AND `title` = 'Project Proposal Submission'
+);
+
+INSERT INTO `course_homework`
+    (`course_id`, `title`, `instructions`, `due_at`, `file_name`, `stored_name`, `created_by`)
+SELECT @tc_course_fyp, 'Weekly Progress Log',
+       'Submit a short summary of completed work, blockers, and the plan for the following week.',
+       '2026-11-30 23:59:00', NULL, NULL, @tc_teacher
+FROM DUAL WHERE @tc_course_fyp IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM `course_homework` WHERE `course_id` = @tc_course_fyp AND `title` = 'Weekly Progress Log'
+);
+
+SET @tc_homework_proposal = (
+    SELECT `id` FROM `course_homework`
+    WHERE `course_id` = @tc_course_fyp AND `title` = 'Project Proposal Submission'
+    LIMIT 1
+);
+SET @tc_student_one = (
+    SELECT `student_id` FROM `course_enrollments`
+    WHERE `course_id` = @tc_course_fyp ORDER BY `student_id` LIMIT 1
+);
+SET @tc_student_two = (
+    SELECT `student_id` FROM `course_enrollments`
+    WHERE `course_id` = @tc_course_fyp ORDER BY `student_id` LIMIT 1 OFFSET 1
+);
+SET @tc_student_three = (
+    SELECT `student_id` FROM `course_enrollments`
+    WHERE `course_id` = @tc_course_fyp ORDER BY `student_id` LIMIT 1 OFFSET 2
+);
+SET @tc_student_four = (
+    SELECT `student_id` FROM `course_enrollments`
+    WHERE `course_id` = @tc_course_fyp ORDER BY `student_id` LIMIT 1 OFFSET 3
+);
+
+INSERT INTO `course_homework_submissions`
+    (`homework_id`, `student_id`, `file_name`, `stored_name`, `comment`, `submitted_at`)
+SELECT @tc_homework_proposal, @tc_student_one,
+       'Project Proposal Submission.txt', 'seed_submission_182_proposal.txt',
+       'Initial proposal draft for review.', '2026-12-10 14:20:00'
+FROM DUAL WHERE @tc_homework_proposal IS NOT NULL AND @tc_student_one IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM `course_homework_submissions`
+      WHERE `homework_id` = @tc_homework_proposal AND `student_id` = @tc_student_one
+  );
+
+INSERT INTO `course_homework_submissions`
+    (`homework_id`, `student_id`, `file_name`, `stored_name`, `comment`, `submitted_at`)
+SELECT @tc_homework_proposal, @tc_student_two,
+       'Project Proposal Submission.txt', 'seed_submission_183_proposal.txt',
+       'Proposal with an updated delivery timeline.', '2026-12-11 09:45:00'
+FROM DUAL WHERE @tc_homework_proposal IS NOT NULL AND @tc_student_two IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM `course_homework_submissions`
+      WHERE `homework_id` = @tc_homework_proposal AND `student_id` = @tc_student_two
+  );
+
+-- Student quiz data
+INSERT INTO `quizzes`
+    (`id`, `teacher_id`, `course_id`, `title`, `description`, `status`, `opens_at`, `closes_at`, `answers_released_at`)
+SELECT 1, @tc_teacher, @tc_course_fyp,
+       'HTTP and Security Knowledge Check',
+       'A short check covering HTTP methods, version control habits, and CSRF protection.',
+       'Published', '2026-12-01 09:00:00', '2027-02-28 23:59:00', NULL
+FROM DUAL WHERE @tc_teacher IS NOT NULL AND @tc_course_fyp IS NOT NULL;
+
+INSERT INTO `quizzes`
+    (`id`, `teacher_id`, `course_id`, `title`, `description`, `status`, `opens_at`, `closes_at`, `answers_released_at`)
+SELECT 2, @tc_teacher, @tc_course_fyp,
+       'Research Methods Quick Check',
+       'A short quiz that opens later in the semester.',
+       'Published', '2027-01-10 09:00:00', '2027-01-20 23:59:00', NULL
+FROM DUAL WHERE @tc_teacher IS NOT NULL AND @tc_course_fyp IS NOT NULL;
+
+INSERT INTO `quizzes`
+    (`id`, `teacher_id`, `course_id`, `title`, `description`, `status`, `opens_at`, `closes_at`, `answers_released_at`)
+SELECT 3, @tc_teacher, @tc_course_fyp,
+       'Database Normalization Review',
+       'A closed review quiz kept available for result history.',
+       'Closed', '2026-11-01 09:00:00', '2026-11-30 23:59:00', '2026-12-15 09:00:00'
+FROM DUAL WHERE @tc_teacher IS NOT NULL AND @tc_course_fyp IS NOT NULL;
+
+INSERT INTO `quizzes`
+    (`id`, `teacher_id`, `course_id`, `title`, `description`, `status`, `opens_at`, `closes_at`, `answers_released_at`)
+SELECT 4, @tc_teacher, @tc_course_fyp,
+       'Final Review Draft',
+       'An unpublished draft for the teacher to finish later.',
+       'Draft', NULL, NULL, NULL
+FROM DUAL WHERE @tc_teacher IS NOT NULL AND @tc_course_fyp IS NOT NULL;
+
+INSERT INTO `quiz_questions`
+    (`id`, `quiz_id`, `question_text`, `question_type`, `points`, `position`, `explanation`)
+VALUES
+    (1, 1, 'Which HTTP method is normally used to submit a form that changes server data?', 'Single', 2.00, 1, 'POST sends form data in the request body and is normally used for state-changing submissions.'),
+    (2, 1, 'Which of these are good version control practices?', 'Multiple', 3.00, 2, 'Small focused commits, clear messages, and reviewing changes before merging all improve project history and collaboration.'),
+    (3, 1, 'What does CSRF protection help prevent?', 'Single', 5.00, 3, 'CSRF protection prevents an attacker from making a user submit an unwanted action with the user''s existing logged-in session.'),
+    (4, 2, 'Which section normally explains what previous studies found?', 'Single', 2.00, 1, 'A literature review summarises and evaluates relevant previous studies.'),
+    (5, 3, 'What is the main goal of database normalization?', 'Single', 2.00, 1, 'Normalization reduces duplicated data and update anomalies by organizing attributes into related tables.'),
+    (6, 4, 'Which testing approach checks a complete user workflow?', 'Single', 1.00, 1, 'End-to-end testing verifies a complete user workflow across integrated components.');
+
+INSERT INTO `quiz_options`
+    (`id`, `question_id`, `option_text`, `is_correct`, `position`)
+VALUES
+    (1, 1, 'GET', 0, 1),
+    (2, 1, 'POST', 1, 2),
+    (3, 1, 'DELETE', 0, 3),
+    (4, 1, 'HEAD', 0, 4),
+    (5, 2, 'Commit small focused changes', 1, 1),
+    (6, 2, 'Review changes before merging', 1, 2),
+    (7, 2, 'Commit passwords and API keys', 0, 3),
+    (8, 2, 'Use clear commit messages', 1, 4),
+    (9, 3, 'Unauthorized actions submitted using a logged-in user session', 1, 1),
+    (10, 3, 'Slow database queries', 0, 2),
+    (11, 3, 'Missing CSS styles', 0, 3),
+    (12, 3, 'Expired session cookies', 0, 4),
+    (13, 4, 'Literature review', 1, 1),
+    (14, 4, 'Deployment log', 0, 2),
+    (15, 4, 'Browser cache', 0, 3),
+    (16, 5, 'Reduce duplicated data and update anomalies', 1, 1),
+    (17, 5, 'Increase the number of duplicate columns', 0, 2),
+    (18, 5, 'Remove all primary keys', 0, 3),
+    (19, 6, 'End-to-end testing', 1, 1),
+    (20, 6, 'Variable renaming', 0, 2);
+
+INSERT INTO `quiz_attempts`
+    (`id`, `quiz_id`, `student_id`, `score`, `max_score`, `submitted_at`)
+SELECT 1, 1, @tc_student_two, 8.00, 10.00, '2026-12-12 10:30:00'
+FROM DUAL WHERE @tc_student_two IS NOT NULL;
+
+INSERT INTO `quiz_attempt_selected_options`
+    (`id`, `attempt_id`, `question_id`, `option_id`)
+VALUES
+    (1, 1, 1, 1),
+    (2, 1, 2, 5),
+    (3, 1, 2, 6),
+    (4, 1, 2, 8),
+    (5, 1, 3, 9);
+
+INSERT INTO `quiz_attempts`
+    (`id`, `quiz_id`, `student_id`, `score`, `max_score`, `submitted_at`)
+SELECT 2, 3, @tc_student_three, 2.00, 2.00, '2026-11-28 15:10:00'
+FROM DUAL WHERE @tc_student_three IS NOT NULL;
+
+INSERT INTO `quiz_attempt_selected_options`
+    (`id`, `attempt_id`, `question_id`, `option_id`)
+VALUES (6, 2, 5, 16);
+
+INSERT INTO `quizzes`
+    (`id`, `teacher_id`, `course_id`, `title`, `description`, `status`, `opens_at`, `closes_at`, `answers_released_at`)
+SELECT 5, @tc_teacher, @tc_course_fyp,
+       'Web Security Mixed Assessment',
+       'A mixed quiz with single-choice, multiple-choice, and written questions.',
+       'Published', '2026-12-01 09:00:00', '2027-02-28 23:59:00', NULL
+FROM DUAL WHERE @tc_teacher IS NOT NULL AND @tc_course_fyp IS NOT NULL;
+
+INSERT INTO `quiz_questions`
+    (`id`, `quiz_id`, `question_text`, `question_type`, `points`, `position`, `explanation`)
+VALUES
+    (7, 5, 'Which HTTP status code indicates a successful request?', 'Single', 2.00, 1, 'HTTP 200 means the request succeeded.'),
+    (8, 5, 'Which practices help reduce cross-site scripting risk?', 'Multiple', 3.00, 2, 'Output encoding, input validation, and a restrictive Content Security Policy all reduce XSS risk.'),
+    (9, 5, 'Explain why prepared statements reduce SQL injection risk.', 'Written', 5.00, 3, 'Prepared statements separate SQL structure from data values, so user input is treated as data instead of executable SQL.');
+
+INSERT INTO `quiz_options`
+    (`id`, `question_id`, `option_text`, `is_correct`, `position`)
+VALUES
+    (21, 7, '200', 1, 1),
+    (22, 7, '301', 0, 2),
+    (23, 7, '404', 0, 3),
+    (24, 7, '500', 0, 4),
+    (25, 8, 'Encode output before rendering', 1, 1),
+    (26, 8, 'Use a restrictive Content Security Policy', 1, 2),
+    (27, 8, 'Disable HTTPS', 0, 3),
+    (28, 8, 'Validate untrusted input', 1, 4);
+
+INSERT INTO `quiz_question_images`
+    (`id`, `question_id`, `file_name`, `stored_name`, `mime_type`, `position`)
+VALUES
+    (1, 7, 'HTTP request flow.png', 'quiz_security_1.png', 'image/png', 1),
+    (2, 8, 'XSS defense layer 1.png', 'quiz_security_2.png', 'image/png', 1),
+    (3, 8, 'XSS defense layer 2.png', 'quiz_security_3.png', 'image/png', 2),
+    (4, 8, 'XSS defense layer 3.png', 'quiz_security_4.png', 'image/png', 3);
+
+INSERT INTO `quiz_attempts`
+    (`id`, `quiz_id`, `student_id`, `score`, `max_score`, `status`, `graded_at`, `submitted_at`)
+SELECT 3, 5, @tc_student_three, 5.00, 10.00, 'Pending_Review', NULL, '2026-12-13 13:05:00'
+FROM DUAL WHERE @tc_student_three IS NOT NULL;
+
+INSERT INTO `quiz_attempt_selected_options`
+    (`id`, `attempt_id`, `question_id`, `option_id`)
+VALUES
+    (7, 3, 7, 21),
+    (8, 3, 8, 25),
+    (9, 3, 8, 26),
+    (10, 3, 8, 28);
+
+INSERT INTO `quiz_attempt_text_answers`
+    (`id`, `attempt_id`, `question_id`, `answer_text`, `awarded_points`, `graded_by_teacher_id`, `graded_at`)
+VALUES
+    (1, 3, 9, 'Prepared statements bind user values separately from the SQL command, so input is not executed as SQL.', NULL, NULL, NULL);
+
+INSERT INTO `quiz_attempts`
+    (`id`, `quiz_id`, `student_id`, `score`, `max_score`, `status`, `graded_at`, `submitted_at`)
+SELECT 4, 5, @tc_student_four, 8.00, 10.00, 'Graded', '2026-12-14 09:00:00', '2026-12-13 14:20:00'
+FROM DUAL WHERE @tc_student_four IS NOT NULL;
+
+INSERT INTO `quiz_attempt_selected_options`
+    (`id`, `attempt_id`, `question_id`, `option_id`)
+VALUES
+    (11, 4, 7, 21),
+    (12, 4, 8, 25),
+    (13, 4, 8, 26),
+    (14, 4, 8, 28);
+
+INSERT INTO `quiz_attempt_text_answers`
+    (`id`, `attempt_id`, `question_id`, `answer_text`, `awarded_points`, `graded_by_teacher_id`, `graded_at`)
+SELECT 2, 4, 9,
+       'Prepared statements keep SQL structure separate from parameter values, preventing input from changing the query logic.',
+       3.00, @tc_teacher, '2026-12-14 09:00:00'
+FROM DUAL WHERE @tc_teacher IS NOT NULL;
+
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
