@@ -1,0 +1,97 @@
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        body { min-height: 100vh; color: #222; background: #f5f5f5; }
+        .navbar { width: 100%; padding: 15px 30px; background: #000; box-shadow: 0 3px 12px rgba(0,0,0,.2); }
+        .navbar-top { position: relative; min-height: 65px; display: flex; align-items: center; justify-content: center; }
+        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .logo-area img { width: 65px; height: 65px; object-fit: contain; }
+        .logo-area span { color: #fff; font-size: 30px; font-weight: bold; }
+        .calendar-link { position: absolute; right: 52px; top: 50%; width: 44px; height: 44px; padding: 7px; display: flex; align-items: center; justify-content: center; transform: translateY(-50%); border-radius: 50%; }
+        .calendar-link:hover, .bell-link:hover { background: rgba(255,255,255,.15); }
+        .calendar-link img, .bell-link img { width: 28px; height: 28px; object-fit: contain; }
+        .bell-wrap { position: absolute; right: 0; top: 50%; z-index: 100; transform: translateY(-50%); }
+        .bell-link { position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+        .bell-badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; display: flex; align-items: center; justify-content: center; color: #fff; background: #d93025; border: 2px solid #000; border-radius: 9px; font-size: 11px; font-weight: bold; }
+        .bell-preview { position: absolute; top: calc(100% + 8px); right: 0; width: 340px; max-height: 420px; overflow: hidden; visibility: hidden; opacity: 0; color: #222; background: #fff; border: 1px solid #ddd; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); transform: translateY(-6px); transition: .18s; }
+        .bell-wrap:hover .bell-preview { visibility: visible; opacity: 1; transform: translateY(0); }
+        .bell-preview-header { padding: 12px 14px; background: #fafbfc; border-bottom: 1px solid #eee; font-size: 12px; font-weight: bold; }
+        .bell-preview-list { max-height: 320px; overflow-y: auto; }
+        .bell-preview-item { display: block; padding: 10px 14px; color: inherit; border-bottom: 1px solid #f1f1f1; text-decoration: none; }
+        .bell-preview-title { display: block; font-size: 13px; font-weight: bold; }
+        .bell-preview-msg { display: block; margin-top: 3px; color: #777; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .bell-preview-footer { display: block; padding: 10px; color: #175196; background: #fafbfc; text-align: center; text-decoration: none; font-size: 12px; font-weight: bold; }
+        .function-menu { margin-top: 15px; display: flex; justify-content: center; align-items: center; gap: 22px; flex-wrap: wrap; }
+        .nav-link { padding: 6px 2px; color: #fff; text-decoration: none; font-size: 15px; }
+        .nav-link.active { font-weight: bold; border-bottom: 2px solid #fff; }
+        .logout-link { color: #f88; }
+        .main-content { width: 90%; max-width: 1150px; margin: 40px auto; }
+        .page-heading, .group-switcher, .assessment-panel { padding: 28px; margin-bottom: 24px; background: #fff; border-radius: 15px; box-shadow: 0 3px 12px rgba(0,0,0,.1); }
+        .page-heading h1 { margin-bottom: 10px; font-size: 35px; }
+        .page-heading p { color: #666; line-height: 1.6; }
+        .group-switcher { display: flex; align-items: center; gap: 15px; border-left: 6px solid #245889; }
+        .group-switcher label { font-weight: bold; }
+        .group-switcher select { flex: 1; min-width: 260px; height: 45px; padding: 0 13px; border: 2px solid #ccc; border-radius: 8px; }
+        .status-note { padding: 16px 18px; margin-bottom: 22px; border-left: 5px solid #245889; background: #eef5fc; border-radius: 8px; line-height: 1.6; }
+        .privacy-note { display: block; margin-top: 8px; color: #4d627a; font-size: 13px; }
+        .alert { padding: 14px 18px; margin-bottom: 20px; border-left: 4px solid; border-radius: 8px; }
+        .alert-success { color: #176b2c; background: #eaf7ee; border-color: #2e9d4d; }
+        .alert-error { color: #a21b1b; background: #fdeeee; border-color: #d32f2f; }
+        .member-card { padding: 20px; margin-bottom: 16px; background: #fafafa; border: 1px solid #ddd; border-left: 5px solid #245889; border-radius: 11px; }
+        .member-head { margin-bottom: 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
+        .member-head h2 { margin-bottom: 5px; font-size: 19px; }
+        .member-head p { color: #777; font-size: 13px; }
+        .score-row { display: grid; grid-template-columns: 180px minmax(0,1fr); gap: 16px; align-items: start; }
+        .score-field label, .comment-field label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: bold; }
+        .score-field select, .comment-field textarea { width: 100%; border: 2px solid #ccc; border-radius: 8px; font-size: 14px; }
+        .score-field select { height: 45px; padding: 0 12px; }
+        .comment-field textarea { min-height: 90px; padding: 11px 12px; resize: vertical; }
+        .assessment-actions { display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+        .save-btn, .submit-btn { min-width: 150px; height: 46px; padding: 0 16px; border: 2px solid #000; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .save-btn { color: #000; background: #fff; }
+        .submit-btn { color: #fff; background: #000; }
+        .save-btn:disabled, .submit-btn:disabled { color: #777; background: #ddd; border-color: #ccc; cursor: not-allowed; }
+        .empty-state { padding: 55px 30px; background: #fff; border-radius: 15px; text-align: center; box-shadow: 0 3px 12px rgba(0,0,0,.1); }
+        .empty-state h2 { margin-bottom: 10px; }
+        .empty-state p { color: #777; }
+        @media (max-width: 700px) {
+            .navbar { padding: 15px; }
+            .function-menu { flex-direction: column; gap: 12px; }
+            .main-content { width: 94%; margin: 25px auto; }
+            .group-switcher { align-items: stretch; flex-direction: column; }
+            .group-switcher select { min-width: 100%; }
+            .score-row { grid-template-columns: 1fr; }
+            .assessment-actions { flex-direction: column; }
+            .save-btn, .submit-btn { width: 100%; }
+        }
+
+        .calendar-link { right:104px; }
+        .bell-wrap { right:52px; }
+        .logout-icon-link { position:absolute; right:0; top:50%; transform:translateY(-50%); width:48px; height:48px; padding:4px; display:flex; align-items:center; justify-content:center; border-radius:50%; text-decoration:none; }
+        .logout-icon-link img { width:40px; height:40px; max-width:none; object-fit:contain; display:block; }
+        .logout-icon-link:hover { background:rgba(255,255,255,.15); }
+        @media(max-width:700px) {
+            .calendar-link { right:88px; }
+            .bell-wrap { right:44px; }
+            .logout-icon-link { width:40px; height:40px; }
+            .logout-icon-link img { width:34px; height:34px; }
+        }
+
+
+
+        /* Index navigation style with scoped sizing to avoid conflicts. */
+        .teacher-style-sidebar{width:220px;min-width:220px;max-width:220px;overflow:hidden;}
+        .teacher-style-sidebar nav.sidebar-menu{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:0;flex:1 1 auto;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;padding:12px 0;}
+        .teacher-style-sidebar nav.sidebar-menu>a{display:block;flex:0 0 auto;width:calc(100% - 20px);margin:2px 10px;padding:12px 16px;border:0;border-radius:8px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;color:#aeb4bf;}
+        .teacher-style-sidebar nav.sidebar-menu>a.active{background:#2a2f3a;color:#fff;font-weight:bold;}
+        .teacher-style-sidebar .sidebar-footer{flex:0 0 auto;}
+        .student-teacher-topbar .topbar-actions{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:10px;position:absolute;top:50%;right:28px;transform:translateY(-50%);}
+        .student-teacher-topbar .topbar-actions>.calendar-page-link,.student-teacher-topbar .topbar-actions>.bell-wrap,.student-teacher-topbar .topbar-actions>.topbar-logout{position:relative;top:auto;right:auto;bottom:auto;left:auto;transform:none;width:44px;height:44px;flex:0 0 44px;padding:0;margin:0;display:flex;align-items:center;justify-content:center;border-radius:50%;background:transparent;}
+        .student-teacher-topbar .topbar-actions .bell-link{width:44px;height:44px;display:flex;align-items:center;justify-content:center;}
+        .student-teacher-topbar .topbar-actions>.calendar-page-link img,.student-teacher-topbar .topbar-actions .bell-link img{width:28px;height:28px;max-width:28px;max-height:28px;object-fit:contain;display:block;border:0;background:transparent;}
+        .student-teacher-topbar .topbar-actions>.topbar-logout img{width:40px;height:40px;max-width:40px;max-height:40px;object-fit:contain;display:block;border:0;background:transparent;}
+        .student-teacher-topbar .topbar-actions .bell-preview{position:absolute;top:calc(100% + 8px);right:0;left:auto;width:340px;max-width:calc(100vw - 20px);z-index:300;}
+        .student-teacher-topbar .topbar-actions .bell-wrap:hover .bell-preview,.student-teacher-topbar .topbar-actions .bell-wrap:focus-within .bell-preview{opacity:1;visibility:visible;transform:translateY(0);}
+        main.main-content{width:calc(100% - 220px);max-width:none;margin:32px 0 40px 220px;padding:0 38px;min-width:0;}
+        main.main-content>*{max-width:1250px;margin-left:auto;margin-right:auto;}
+        @media(min-width:901px){body.sidebar-collapsed main.main-content{width:100%;margin-left:0;}}
+        @media(max-width:900px){main.main-content{width:100%;margin-left:0;padding:0 24px;}}
+        @media(max-width:600px){main.main-content{padding:0 14px;}.student-teacher-topbar .topbar-actions{right:8px;gap:2px;}.student-teacher-topbar .topbar-actions>.calendar-page-link,.student-teacher-topbar .topbar-actions>.bell-wrap,.student-teacher-topbar .topbar-actions>.topbar-logout,.student-teacher-topbar .topbar-actions .bell-link{width:34px;height:34px;flex-basis:34px;}.student-teacher-topbar .topbar-actions>.calendar-page-link img,.student-teacher-topbar .topbar-actions .bell-link img{width:23px;height:23px;max-width:23px;max-height:23px;}.student-teacher-topbar .topbar-actions>.topbar-logout img{width:30px;height:30px;max-width:30px;max-height:30px;}}

@@ -1,0 +1,448 @@
+/* Shared student shell: sidebar, topbar, notification bell and responsive navigation. */
+/* Dashboard-matched TeamBox header */
+        .navbar {
+            background: #000;
+            color: #fff;
+            padding: 15px 30px;
+            box-shadow: 0 3px 12px rgba(0,0,0,.2);
+        }
+        .navbar-top {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 65px;
+        }
+        .logo-area { display: flex; align-items: center; gap: 12px; }
+        .logo-area img { width: 65px; height: 65px; object-fit: contain; }
+        .logo-area span { color: #fff; font-size: 30px; font-weight: bold; }
+        .calendar-page-link {
+            position: absolute;
+            right: 52px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 44px;
+            height: 44px;
+            padding: 7px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+        .calendar-page-link:hover, .bell-link:hover { background: rgba(255,255,255,.15); }
+        .calendar-page-link img, .bell-link img { width: 28px; height: 28px; }
+        .bell-wrap { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 100; }
+        .bell-link { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; }
+        .bell-badge { position: absolute; top: 2px; right: 2px; padding: 0 5px; min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; background: #d93025; color: #fff; border: 2px solid #000; border-radius: 10px; font-size: 11px; font-weight: bold; }
+        .bell-preview { position: absolute; top: calc(100% + 8px); right: 0; width: min(340px,90vw); max-height: 420px; overflow: hidden; color: #222; background: #fff; border: 1px solid #ddd; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); visibility: hidden; opacity: 0; transition: opacity .15s; }
+        .bell-wrap:hover .bell-preview, .bell-wrap:focus-within .bell-preview { visibility: visible; opacity: 1; }
+        .bell-preview-header { padding: 12px 14px; border-bottom: 1px solid #eee; font-size: 12px; font-weight: bold; }
+        .bell-preview-list { max-height: 310px; overflow-y: auto; }
+        .bell-preview-item { display: block; padding: 10px 14px; border-bottom: 1px solid #eee; color: #222; text-decoration: none; }
+        .bell-preview-item strong { display: block; font-size: 13px; }
+        .bell-preview-item span { display: block; font-size: 11px; color: #777; margin-top: 4px; }
+        .bell-preview-footer { display: block; padding: 10px; color: #175196; text-align: center; text-decoration: none; }
+        .function-menu { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 22px; margin-top: 15px; }
+        .function-menu a { color: #fff; font-size: 15px; text-decoration: none; padding: 6px 2px; }
+        .function-menu a.active { border-bottom: 2px solid #fff; font-weight: bold; }
+        .function-menu a.logout { color: #ff8888; }
+        @media(max-width:600px) {
+            .navbar { padding: 15px; }
+            .logo-area img { width: 55px; height: 55px; }
+            .logo-area span { font-size: 26px; }
+            .calendar-page-link { right: 44px; width: 38px; height: 38px; }
+            .bell-link { width: 38px; height: 38px; }
+            .calendar-page-link img, .bell-link img { width: 22px; height: 22px; }
+            .function-menu { gap: 10px 15px; }
+        }
+
+        /* Header actions: Calendar, Notifications, Log Out */
+        .calendar-page-link { right: 104px; }
+        .bell-wrap { right: 52px; }
+        .logout-icon-link {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 48px;
+            height: 48px;
+            padding: 4px;
+            border-radius: 50%;
+            text-decoration: none;
+        }
+        .logout-icon-link img {
+            display: block;
+            width: 40px;
+            height: 40px;
+            max-width: none;
+            object-fit: contain;
+        }
+        .logout-icon-link:hover { background: rgba(255,255,255,.15); }
+        .logout-icon-link:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+        @media (max-width: 700px) {
+            .calendar-page-link { right: 88px; }
+            .bell-wrap { right: 44px; }
+            .logout-icon-link { width: 40px; height: 40px; }
+            .logout-icon-link img { width: 34px; height: 34px; }
+        }
+        /* Teacher-style student dashboard shell */
+        body { background: #f0f1f3; color: #2c2f36; }
+        .teacher-style-sidebar {
+            position: fixed; top: 0; left: 0; bottom: 0; width: 220px;
+            background: #16181d; color: white; z-index: 90;
+            display: flex; flex-direction: column; overflow-y: auto; padding: 20px 0;
+        }
+        .teacher-style-sidebar .sidebar-user {
+            display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+            margin: 0 10px 18px; border-radius: 9px;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            display: flex; align-items: center; justify-content: center;
+            flex: 0 0 44px; height: 44px; border-radius: 50%;
+            background: #dce5f2; color: #243449; font-weight: bold;
+        }
+        .teacher-style-sidebar .sidebar-user-info { min-width: 0; }
+        .teacher-style-sidebar .sidebar-user-info strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+        .teacher-style-sidebar .sidebar-user-info span { display: block; color: #8b8f98; font-size: 12px; margin-top: 4px; }
+        .teacher-style-sidebar .sidebar-menu {
+            display: flex; flex-direction: column; border-top: 1px solid #23272f; padding-top: 10px;
+        }
+        .teacher-style-sidebar .sidebar-menu a {
+            display: block; margin: 2px 10px; padding: 12px 16px; border-radius: 8px;
+            color: #aeb4bf; font-size: 14px; text-decoration: none;
+        }
+        .teacher-style-sidebar .sidebar-menu a:hover { background: #1f232b; color: white; }
+        .teacher-style-sidebar .sidebar-menu a.active { background: #2a2f3a; color: white; font-weight: bold; }
+        .teacher-style-sidebar .sidebar-footer { margin-top: auto; padding: 16px 24px; border-top: 1px solid #23272f; }
+        .teacher-style-sidebar .sidebar-footer a { color: #e4a1a1; text-decoration: none; font-size: 14px; }
+        .student-teacher-topbar {
+            position: relative; margin-left: 220px; height: 78px; padding: 0 35px;
+            display: flex; align-items: center; justify-content: center;
+            background: white; border-bottom: 1px solid #e5e7eb;
+        }
+        .topbar-brand { display: flex; align-items: center; gap: 9px; font-size: 22px; }
+        .topbar-brand img { width: 46px; height: 46px; object-fit: contain; background: #111; border-radius: 8px; }
+        .topbar-actions { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 10px; }
+        .topbar-actions .calendar-page-link, .topbar-actions .bell-wrap, .topbar-actions .logout-icon-link {
+            position: relative; top: auto; right: auto; transform: none; flex-shrink: 0;
+        }
+        .topbar-actions .calendar-page-link:hover { transform: none; background: #eef0f3; }
+        .topbar-actions .bell-link:hover, .topbar-actions .logout-icon-link:hover { background: #eef0f3; }
+        .topbar-actions .bell-preview { right: 0; z-index: 200; }
+        .topbar-actions .logout-icon-link img { width: 34px; height: 34px; }
+        .sidebar-toggle { position: absolute; left: 24px; border: 1px solid #dce1e7; border-radius: 8px; background: white; padding: 8px 12px; cursor: pointer; font-size: 19px; }
+        .sidebar-backdrop { display: none; }
+        .main-content { margin: 36px auto 40px 220px; padding: 0 38px; width: calc(100% - 220px); max-width: none; }
+        .main-content > * { max-width: 1250px; margin-left: auto; margin-right: auto; }
+        .welcome-section, .dashboard-card, .content-box, .announcement-section { border: 1px solid #e6e8eb; box-shadow: none; }
+        @media (max-width: 900px) {
+            .teacher-style-sidebar { transform: translateX(-100%); transition: transform .2s; }
+            body.sidebar-open .teacher-style-sidebar { transform: translateX(0); }
+            .student-teacher-topbar { margin-left: 0; }
+            .main-content { width: 100%; margin-left: 0; padding: 0 24px; }
+            body.sidebar-open .sidebar-backdrop { display: block; position: fixed; inset: 0; background: #0007; z-index: 80; }
+        }
+        @media (min-width: 901px) {
+            body.sidebar-collapsed .teacher-style-sidebar { transform: translateX(-100%); }
+            body.sidebar-collapsed .student-teacher-topbar { margin-left: 0; }
+            body.sidebar-collapsed .main-content { margin-left: 0; width: 100%; }
+        }
+        @media (max-width: 600px) {
+            .topbar-brand { font-size: 17px; }
+            .topbar-brand img { width: 32px; height: 32px; }
+            .topbar-actions { right: 8px; gap: 2px; }
+            .topbar-actions .calendar-page-link, .topbar-actions .bell-link, .topbar-actions .logout-icon-link { width: 32px; height: 34px; padding: 4px; }
+            .topbar-actions .calendar-page-link img, .topbar-actions .bell-link img { width: 23px; height: 23px; }
+            .topbar-actions .logout-icon-link img { width: 28px; height: 28px; }
+            .sidebar-toggle { left: 8px; padding: 6px 9px; }
+            .main-content { padding: 0 14px; }
+        }
+
+        /* Black navigation, white TeamBox wordmark, initials avatar and bottom logout */
+        .teacher-style-sidebar { background: #000; }
+        .student-teacher-topbar { background: #000; border-bottom: 1px solid #282828; }
+        .topbar-brand strong { color: #fff; }
+        .topbar-brand img { background: #000; }
+        .teacher-style-sidebar .sidebar-user {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 14px 10px 22px;
+            margin: 0 10px 12px;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            width: 62px;
+            height: 62px;
+            flex: 0 0 62px;
+            border-radius: 50%;
+            background: #000;
+            color: #fff;
+            border: 2px solid #fff;
+            font-size: 23px;
+            font-weight: 700;
+            letter-spacing: .4px;
+        }
+        .teacher-style-sidebar .sidebar-user-info strong { color: #fff; }
+        .teacher-style-sidebar .sidebar-user-info span { color: #bfc4ce; }
+        .teacher-style-sidebar .sidebar-footer { margin-top: auto; }
+        .teacher-style-sidebar .sidebar-logout {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+            text-decoration: none;
+            padding: 8px 0;
+            font-weight: 600;
+        }
+        .teacher-style-sidebar .sidebar-logout img {
+            width: 34px;
+            height: 34px;
+            object-fit: contain;
+        }
+        .teacher-style-sidebar .sidebar-logout:hover { color: #ffb2b2; }
+        .student-teacher-topbar .sidebar-toggle {
+            color: #fff;
+            background: #161616;
+            border-color: #4a4a4a;
+        }
+        .student-teacher-topbar .sidebar-toggle:hover { background: #292929; }
+        .topbar-actions .calendar-page-link:hover,
+        .topbar-actions .bell-link:hover { background: #252525; }
+        @media(max-width:600px) {
+            .teacher-style-sidebar .sidebar-avatar {
+                width: 54px;
+                height: 54px;
+                flex-basis: 54px;
+                font-size: 20px;
+            }
+        }
+
+        /* Keep student identity and logout fixed while only menu links scroll. */
+        .teacher-style-sidebar {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            padding: 0;
+        }
+        .teacher-style-sidebar .sidebar-user {
+            flex: 0 0 auto;
+            margin: 0;
+            padding: 24px 12px 18px;
+            background: #000;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-menu {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            padding: 12px 0;
+            scrollbar-width: thin;
+            scrollbar-color: #555 #000;
+        }
+        .teacher-style-sidebar .sidebar-footer {
+            flex: 0 0 auto;
+            margin: 0;
+            padding: 12px 24px;
+            background: #000;
+            border-top: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-logout {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #fff;
+        }
+        .teacher-style-sidebar .sidebar-logout img {
+            width: 40px;
+            height: 40px;
+            object-fit: contain;
+        }
+        /* Keep TeamBox wordmark in its original top-center position. */
+        .student-teacher-topbar .topbar-brand {
+            position: static;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Additional logout icon beside notification bell, rightmost in header. */
+        .topbar-actions .topbar-logout {
+            position: relative;
+            top: auto;
+            right: auto;
+            transform: none;
+            flex: 0 0 48px;
+            width: 48px;
+            height: 48px;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+        .topbar-actions .topbar-logout img {
+            width: 40px;
+            height: 40px;
+            max-width: none;
+            object-fit: contain;
+        }
+        .topbar-actions .topbar-logout:hover { background: #252525; }
+        @media(max-width:600px) {
+            .topbar-actions .topbar-logout { flex-basis: 34px; width: 34px; height: 34px; padding: 2px; }
+            .topbar-actions .topbar-logout img { width: 30px; height: 30px; }
+        }
+
+        /* Align sidebar identity and TeamBox branding on one horizontal header line. */
+        :root { --student-header-height: 84px; }
+        .student-teacher-topbar {
+            height: var(--student-header-height);
+            min-height: var(--student-header-height);
+        }
+        .teacher-style-sidebar .sidebar-user,
+        .teacher-style-sidebar a.sidebar-user {
+            height: var(--student-header-height);
+            min-height: var(--student-header-height);
+            flex: 0 0 var(--student-header-height);
+            padding: 0 15px;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid #292929;
+        }
+        .teacher-style-sidebar .sidebar-avatar {
+            width: 48px;
+            height: 48px;
+            flex: 0 0 48px;
+            font-size: 19px;
+        }
+        .teacher-style-sidebar .sidebar-user-info strong { font-size: 15px; }
+        .teacher-style-sidebar .sidebar-user-info span { font-size: 12px; }
+        .student-teacher-topbar .topbar-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 24px;
+            line-height: 1;
+        }
+        .student-teacher-topbar .topbar-brand img {
+            width: 46px;
+            height: 46px;
+        }
+        @media (max-width: 600px) {
+            :root { --student-header-height: 76px; }
+            .teacher-style-sidebar .sidebar-avatar {
+                width: 48px;
+                height: 48px;
+                flex-basis: 48px;
+                font-size: 18px;
+            }
+            .student-teacher-topbar .topbar-brand {
+                font-size: 20px;
+                gap: 7px;
+            }
+            .student-teacher-topbar .topbar-brand img {
+                width: 40px;
+                height: 40px;
+            }
+        }
+
+        /* Click student name or initials to open Profile. */
+        .teacher-style-sidebar a.sidebar-user {
+            color: inherit;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .teacher-style-sidebar a.sidebar-user:hover {
+            background: #151515;
+        }
+        .teacher-style-sidebar a.sidebar-user:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: -3px;
+        }
+
+
+        /* Content area adjustments for the shared Dashboard shell. */
+        body { background: #f0f1f3; }
+        .teacher-style-sidebar .sidebar-menu { overflow-y: auto; }
+        .topbar-actions .bell-wrap { z-index: 100; }
+        .topbar-actions .bell-preview { z-index: 200; }
+
+        main.course-page {
+            max-width: none;
+            width: calc(100% - 220px);
+            margin: 32px 0 40px 220px;
+            padding: 0 38px;
+        }
+        main.course-page > * { max-width: 1250px; margin-left: auto; margin-right: auto; }
+        @media(max-width:900px) {
+            main.course-page { width: 100%; margin-left: 0; padding: 0 24px; }
+        }
+        @media(max-width:600px) { main.course-page { padding: 0 14px; } }
+
+        .bell-preview-title { display:block; font-size:13px; font-weight:600; color:#222; }
+        .bell-preview-msg { display:block; font-size:11px; color:#777; margin-top:4px; }
+        .bell-preview-time { display:block; font-size:10px; color:#999; margin-top:4px; }
+
+
+        /* Final index navigation match: fixed identity and footer, scrolling links only. */
+        .teacher-style-sidebar { background:#000; height:100vh; display:flex; flex-direction:column; overflow:hidden; padding:0; }
+        .teacher-style-sidebar a.sidebar-user { flex:0 0 84px; height:84px; min-height:84px; margin:0; padding:0 15px; display:flex; align-items:center; gap:12px; }
+        .teacher-style-sidebar .sidebar-menu { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; padding:12px 0; }
+        .teacher-style-sidebar .sidebar-footer { flex:0 0 auto; margin:0; padding:12px 24px; background:#000; }
+        .student-teacher-topbar { background:#000; height:84px; min-height:84px; border-bottom:1px solid #282828; }
+        .student-teacher-topbar .topbar-brand strong { color:#fff; }
+        .student-teacher-topbar .sidebar-toggle { background:#161616; color:#fff; border-color:#4a4a4a; }
+        .topbar-actions .calendar-page-link, .topbar-actions .bell-wrap, .topbar-actions .topbar-logout { position:relative; top:auto; right:auto; transform:none; }
+        .topbar-actions .topbar-logout { width:48px; height:48px; flex:0 0 48px; padding:4px; display:flex; align-items:center; justify-content:center; }
+        .topbar-actions .topbar-logout img { width:40px; height:40px; object-fit:contain; }
+        @media(max-width:600px) {
+            .teacher-style-sidebar a.sidebar-user { height:76px; min-height:76px; flex-basis:76px; }
+            .student-teacher-topbar { height:76px; min-height:76px; }
+            .topbar-actions .topbar-logout { width:34px; height:34px; flex-basis:34px; padding:2px; }
+            .topbar-actions .topbar-logout img { width:30px; height:30px; }
+        }
+
+        /* FIX: legacy course `nav` CSS must not turn the Index sidebar into two columns. */
+        .teacher-style-sidebar nav.sidebar-menu {
+            display: flex;
+            flex-direction: column;
+            flex-wrap: nowrap;
+            justify-content: flex-start;
+            align-items: stretch;
+            align-content: stretch;
+            gap: 0;
+            width: 100%;
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+            padding: 12px 0;
+        }
+        .teacher-style-sidebar nav.sidebar-menu > a {
+            display: block;
+            flex: 0 0 auto;
+            width: auto;
+            min-width: 0;
+            margin: 2px 10px;
+            padding: 12px 16px;
+            border-bottom: 0;
+            border-radius: 8px;
+            text-align: left;
+            white-space: nowrap;
+            font-size: 14px;
+            color: #aeb4bf;
+        }
+        .teacher-style-sidebar nav.sidebar-menu > a.active {
+            background: #2a2f3a;
+            color: #fff;
+            border-bottom: 0;
+        }
