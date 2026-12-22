@@ -3607,6 +3607,57 @@ SELECT 2, 4, 9,
        3.00, @tc_teacher, '2026-12-14 09:00:00'
 FROM DUAL WHERE @tc_teacher IS NOT NULL;
 
+-- Teacher Weekly Goals demo data
+SET @wg_member_1a = (SELECT `student_id` FROM `group_members` WHERE `group_id` = 1 ORDER BY (`role` = 'leader') DESC, `student_id` LIMIT 1);
+SET @wg_member_1b = (SELECT `student_id` FROM `group_members` WHERE `group_id` = 1 ORDER BY `student_id` LIMIT 1 OFFSET 1);
+SET @wg_member_2a = (SELECT `student_id` FROM `group_members` WHERE `group_id` = 2 ORDER BY (`role` = 'leader') DESC, `student_id` LIMIT 1);
+SET @wg_member_5a = (SELECT `student_id` FROM `group_members` WHERE `group_id` = 5 ORDER BY (`role` = 'leader') DESC, `student_id` LIMIT 1);
+SET @wg_member_13a = (SELECT `student_id` FROM `group_members` WHERE `group_id` = 13 ORDER BY (`role` = 'leader') DESC, `student_id` LIMIT 1);
+
+INSERT INTO `group_weekly_goals`
+    (`group_id`, `week_start`, `title`, `notes`, `created_by`, `is_completed`, `completed_by`, `completed_at`, `source_goal_id`)
+VALUES
+    (1, '2026-12-14', 'Review database design', 'Check entity relationships, keys, and sample data before implementation.', @wg_member_1a, 0, NULL, NULL, NULL),
+    (1, '2026-12-14', 'Set up development environment', 'Install local tools and confirm every member can run the project.', @wg_member_1b, 1, @wg_member_1b, '2026-12-15 16:00:00', NULL),
+    (2, '2026-12-21', 'Prepare user interface wireframes', 'Create the first set of desktop and mobile screen layouts.', @wg_member_2a, 1, @wg_member_2a, '2026-12-22 14:15:00', NULL),
+    (2, '2026-12-21', 'Collect test scenarios', 'List the main success paths and error cases for the prototype.', @wg_member_2a, 0, NULL, NULL, NULL),
+    (5, '2026-12-21', 'Confirm project scope', 'Agree the final scope and milestone responsibilities.', @wg_member_5a, 1, @wg_member_5a, '2026-12-22 09:40:00', NULL),
+    (13, '2026-12-21', 'Review sprint backlog', 'This goal belongs to another teacher group and should be isolated.', @wg_member_13a, 0, NULL, NULL, NULL);
+
+SET @wg_carried_source = (
+    SELECT `id` FROM `group_weekly_goals`
+    WHERE `group_id` = 1 AND `week_start` = '2026-12-14' AND `title` = 'Review database design'
+    LIMIT 1
+);
+
+INSERT INTO `group_weekly_goals`
+    (`group_id`, `week_start`, `title`, `notes`, `created_by`, `is_completed`, `completed_by`, `completed_at`, `source_goal_id`)
+VALUES
+    (1, '2026-12-21', 'Complete requirements analysis', 'Confirm the core users, features, and project constraints.', @wg_member_1a, 1, @wg_member_1b, '2026-12-22 11:30:00', NULL),
+    (1, '2026-12-21', 'Draft project proposal', 'Prepare the proposal draft for supervisor review.', @wg_member_1b, 0, NULL, NULL, NULL),
+    (1, '2026-12-21', 'Review database design', 'Continue the previous week goal and finalize the schema.', @wg_member_1a, 0, NULL, NULL, @wg_carried_source);
+
+-- Teacher Project Notes demo data
+SET @pn_user_1a = (SELECT s.`user_id` FROM `group_members` gm INNER JOIN `students` s ON s.id = gm.student_id WHERE gm.group_id = 1 ORDER BY (gm.role = 'leader') DESC, gm.student_id LIMIT 1);
+SET @pn_user_1b = (SELECT s.`user_id` FROM `group_members` gm INNER JOIN `students` s ON s.id = gm.student_id WHERE gm.group_id = 1 ORDER BY gm.student_id LIMIT 1 OFFSET 1);
+SET @pn_user_2a = (SELECT s.`user_id` FROM `group_members` gm INNER JOIN `students` s ON s.id = gm.student_id WHERE gm.group_id = 2 ORDER BY (gm.role = 'leader') DESC, gm.student_id LIMIT 1);
+SET @pn_user_5a = (SELECT s.`user_id` FROM `group_members` gm INNER JOIN `students` s ON s.id = gm.student_id WHERE gm.group_id = 5 ORDER BY (gm.role = 'leader') DESC, gm.student_id LIMIT 1);
+SET @pn_user_13a = (SELECT s.`user_id` FROM `group_members` gm INNER JOIN `students` s ON s.id = gm.student_id WHERE gm.group_id = 13 ORDER BY (gm.role = 'leader') DESC, gm.student_id LIMIT 1);
+
+INSERT INTO `project_notes`
+    (`group_id`, `owner_user_id`, `note_type`, `category`, `title`, `content`, `reference_url`, `created_at`, `updated_at`)
+VALUES
+    (1, @pn_user_1a, 'group', 'Idea', 'Campus service booking concept', 'Students can search campus services, check availability, and reserve a time slot from one shared dashboard.', 'https://developer.mozilla.org/en-US/docs/Learn', '2026-12-15 10:00:00', '2026-12-18 14:20:00'),
+    (1, @pn_user_1b, 'group', 'Meeting', 'Week 3 meeting minutes', 'Agreed on the project scope, assigned research tasks, and selected the shared design tool for the first prototype.', NULL, '2026-12-17 09:30:00', '2026-12-17 17:10:00'),
+    (1, @pn_user_1a, 'group', 'Task Agreement', 'Frontend and backend ownership', 'Frontend pages will be handled by two members while API integration and database work are shared by the remaining members.', NULL, '2026-12-18 11:15:00', '2026-12-19 15:45:00'),
+    (1, @pn_user_1b, 'group', 'Reference', 'Accessibility checklist', 'Use semantic HTML, visible focus states, sufficient colour contrast, and descriptive alternative text.', 'https://www.w3.org/WAI/standards-guidelines/wcag/', '2026-12-19 10:00:00', '2026-12-20 09:10:00'),
+    (1, @pn_user_1a, 'group', 'Memo', 'Open questions for supervisor', 'Confirm whether the prototype should include administrator account management and which reports are required.', NULL, '2026-12-20 13:10:00', '2026-12-20 13:10:00'),
+    (2, @pn_user_2a, 'group', 'Meeting', 'Wireframe review notes', 'The home page will show a summary first and move secondary options into a compact navigation panel.', NULL, '2026-12-19 14:00:00', '2026-12-20 16:30:00'),
+    (2, @pn_user_2a, 'group', 'Idea', 'Offline mode idea', 'Cache the latest task list so students can still check their next steps when the network is unstable.', NULL, '2026-12-20 10:15:00', '2026-12-20 10:15:00'),
+    (5, @pn_user_5a, 'group', 'Reference', 'Usability testing guide', 'Use short task-based sessions and ask participants to explain what they expect before clicking.', 'https://www.nngroup.com/articles/usability-testing-101/', '2026-12-18 15:00:00', '2026-12-18 15:00:00'),
+    (13, @pn_user_13a, 'group', 'Memo', 'Other teacher group note', 'This group note belongs to another teacher and must not be visible to the first teacher account.', NULL, '2026-12-20 12:00:00', '2026-12-20 12:00:00'),
+    (NULL, @pn_user_1a, 'personal', 'Memo', 'Private student reminder', 'This is a private personal memo and must never appear in the teacher team view.', NULL, '2026-12-20 19:00:00', '2026-12-20 19:00:00');
+
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

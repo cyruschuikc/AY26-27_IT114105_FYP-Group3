@@ -178,6 +178,145 @@ if ($currentPhase) {
     }
 }
 
+// =========================================================
+// 1b. Weekly goals (read-only)
+// =========================================================
+$weeklyGoals = array();
+$stmt = mysqli_prepare($conn, "
+    SELECT
+        w.id,
+        w.week_start,
+        w.title,
+        w.notes,
+        w.is_completed,
+        w.completed_at,
+        w.source_goal_id,
+        w.created_at,
+        cu.username AS creator_name,
+        du.username AS completed_by_name
+    FROM `group_weekly_goals` w
+    LEFT JOIN `students` cs ON cs.id = w.created_by
+    LEFT JOIN `users` cu ON cu.id = cs.user_id
+    LEFT JOIN `students` ds ON ds.id = w.completed_by
+    LEFT JOIN `users` du ON du.id = ds.user_id
+    WHERE w.group_id = ?
+    ORDER BY w.week_start DESC, w.is_completed ASC, w.id DESC
+");
+mysqli_stmt_bind_param($stmt, 'i', $teamId);
+mysqli_stmt_execute($stmt);
+$rs = mysqli_stmt_get_result($stmt);
+while ($goal = mysqli_fetch_assoc($rs)) {
+    $weeklyGoals[] = $goal;
+}
+mysqli_stmt_close($stmt);
+
+$weeklyGoalTotal = count($weeklyGoals);
+$weeklyGoalCompleted = 0;
+$weeklyGoalWeeks = array();
+foreach ($weeklyGoals as $goal) {
+    if ((int) $goal['is_completed'] === 1) {
+        $weeklyGoalCompleted++;
+    }
+    $weeklyGoalWeeks[$goal['week_start']] = true;
+}
+$weeklyGoalIncomplete = $weeklyGoalTotal - $weeklyGoalCompleted;
+$weeklyGoalPercent = $weeklyGoalTotal > 0
+    ? (int) round($weeklyGoalCompleted / $weeklyGoalTotal * 100)
+    : 0;
+$weeklyGoalWeeks = array_keys($weeklyGoalWeeks);
+sort($weeklyGoalWeeks);
+$weeklyGoalWeeks = array_reverse($weeklyGoalWeeks);
+
+$goalWeek = isset($_GET['goal_week']) ? trim((string) $_GET['goal_week']) : '';
+if (!in_array($goalWeek, $weeklyGoalWeeks, true)) {
+    $goalWeek = '';
+}
+$goalStatus = isset($_GET['goal_status']) ? trim((string) $_GET['goal_status']) : 'all';
+if (!in_array($goalStatus, array('all', 'completed', 'incomplete'), true)) {
+    $goalStatus = 'all';
+}
+
+$filteredWeeklyGoals = array();
+$groupedWeeklyGoals = array();
+foreach ($weeklyGoals as $goal) {
+    if ($goalWeek !== '' && $goal['week_start'] !== $goalWeek) {
+        continue;
+    }
+    if ($goalStatus === 'completed' && (int) $goal['is_completed'] !== 1) {
+        continue;
+    }
+    if ($goalStatus === 'incomplete' && (int) $goal['is_completed'] === 1) {
+        continue;
+    }
+    $filteredWeeklyGoals[] = $goal;
+    $groupedWeeklyGoals[$goal['week_start']][] = $goal;
+}
+
+$weeklyGoalHasFilters = ($goalWeek !== '' || $goalStatus !== 'all');
+
+// =========================================================
+// 1c. Project notes / wiki (group notes only, read-only)
+// =========================================================
+$projectNotes = array();
+$stmt = mysqli_prepare($conn, "
+    SELECT
+        n.id,
+        n.category,
+        n.title,
+        n.content,
+        n.reference_url,
+        n.created_at,
+        n.updated_at,
+        u.username AS author
+    FROM `project_notes` n
+    INNER JOIN `users` u ON u.id = n.owner_user_id
+    WHERE n.group_id = ? AND n.note_type = 'group'
+    ORDER BY n.updated_at DESC, n.id DESC
+");
+mysqli_stmt_bind_param($stmt, 'i', $teamId);
+mysqli_stmt_execute($stmt);
+$rs = mysqli_stmt_get_result($stmt);
+while ($note = mysqli_fetch_assoc($rs)) {
+    $projectNotes[] = $note;
+}
+mysqli_stmt_close($stmt);
+
+$noteCategories = array('Idea', 'Meeting', 'Task Agreement', 'Reference', 'Memo');
+$projectNoteCategoryCounts = array_fill_keys($noteCategories, 0);
+foreach ($projectNotes as $note) {
+    if (isset($projectNoteCategoryCounts[$note['category']])) {
+        $projectNoteCategoryCounts[$note['category']]++;
+    }
+}
+$projectNoteTotal = count($projectNotes);
+$noteCategory = isset($_GET['note_category']) ? trim((string) $_GET['note_category']) : 'all';
+if ($noteCategory !== 'all' && !in_array($noteCategory, $noteCategories, true)) {
+    $noteCategory = 'all';
+}
+$noteSearch = isset($_GET['note_search']) ? trim((string) $_GET['note_search']) : '';
+if (function_exists('mb_substr')) {
+    $noteSearch = mb_substr($noteSearch, 0, 100);
+} else {
+    $noteSearch = substr($noteSearch, 0, 100);
+}
+$projectNoteHasFilters = ($noteCategory !== 'all' || $noteSearch !== '');
+$filteredProjectNotes = array();
+foreach ($projectNotes as $note) {
+    if ($noteCategory !== 'all' && $note['category'] !== $noteCategory) {
+        continue;
+    }
+    if ($noteSearch !== '') {
+        $haystack = $note['title'] . "\n" . $note['content'] . "\n" . $note['author'];
+        $matched = function_exists('mb_stripos')
+            ? mb_stripos($haystack, $noteSearch) !== false
+            : stripos($haystack, $noteSearch) !== false;
+        if (!$matched) {
+            continue;
+        }
+    }
+    $filteredProjectNotes[] = $note;
+}
+
 
 // =========================================================
 // 2. Members
@@ -1067,6 +1206,202 @@ if (!$selectedMember && count($members) > 0) {
                 <?php endforeach; ?>
             <?php endif; ?>
         </div>
+
+        <!-- Weekly goals (teacher, read-only) -->
+        <h2 id="weekly-goals">Weekly Goals</h2>
+        <p class="muted" style="margin-bottom: 12px;">
+            Read-only goals created by this team. Unfinished goals carry over automatically each week.
+        </p>
+
+        <div class="team-weekly-summary">
+            <div><span>Total</span><strong><?= $weeklyGoalTotal ?></strong></div>
+            <div><span>Completed</span><strong><?= $weeklyGoalCompleted ?></strong></div>
+            <div><span>Incomplete</span><strong><?= $weeklyGoalIncomplete ?></strong></div>
+            <div><span>Completion</span><strong><?= $weeklyGoalPercent ?>%</strong></div>
+        </div>
+
+        <?php if ($weeklyGoalTotal > 0): ?>
+            <form method="get" action="team_detail.php#weekly-goals" class="team-weekly-filters">
+                <input type="hidden" name="id" value="<?= (int) $teamId ?>">
+                <?php if ($activityType !== 'all'): ?>
+                    <input type="hidden" name="atype" value="<?= htmlspecialchars($activityType, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <?php if ($noteCategory !== 'all'): ?>
+                    <input type="hidden" name="note_category" value="<?= htmlspecialchars($noteCategory, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <?php if ($noteSearch !== ''): ?>
+                    <input type="hidden" name="note_search" value="<?= htmlspecialchars($noteSearch, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <label>
+                    <span>Week</span>
+                    <select name="goal_week">
+                        <option value="">All weeks</option>
+                        <?php foreach ($weeklyGoalWeeks as $weekOption): ?>
+                            <option value="<?= htmlspecialchars($weekOption, ENT_QUOTES, 'UTF-8') ?>" <?= $goalWeek === $weekOption ? 'selected' : '' ?>>
+                                <?= date('d M', strtotime($weekOption)) ?> – <?= date('d M Y', strtotime($weekOption . ' +6 days')) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label>
+                    <span>Status</span>
+                    <select name="goal_status">
+                        <option value="all" <?= $goalStatus === 'all' ? 'selected' : '' ?>>All</option>
+                        <option value="completed" <?= $goalStatus === 'completed' ? 'selected' : '' ?>>Completed</option>
+                        <option value="incomplete" <?= $goalStatus === 'incomplete' ? 'selected' : '' ?>>Incomplete</option>
+                    </select>
+                </label>
+                <button type="submit" class="btn-secondary">Apply</button>
+                <?php if ($weeklyGoalHasFilters): ?>
+                    <a class="btn-secondary team-weekly-reset" href="team_detail.php?id=<?= (int) $teamId ?>#weekly-goals">Reset</a>
+                <?php endif; ?>
+            </form>
+        <?php endif; ?>
+
+        <div class="card team-weekly-card">
+            <?php if ($weeklyGoalTotal === 0): ?>
+                <div class="team-weekly-empty">
+                    <strong>No weekly goals yet</strong>
+                    <p>This team has not created any weekly goals.</p>
+                </div>
+            <?php elseif (count($filteredWeeklyGoals) === 0): ?>
+                <div class="team-weekly-empty">
+                    <strong>No goals match these filters</strong>
+                    <p>Try another week or status.</p>
+                </div>
+            <?php else: ?>
+                <?php foreach ($groupedWeeklyGoals as $weekStart => $weekGoals): ?>
+                    <?php
+                    $weekDone = 0;
+                    foreach ($weekGoals as $weekGoal) {
+                        if ((int) $weekGoal['is_completed'] === 1) {
+                            $weekDone++;
+                        }
+                    }
+                    ?>
+                    <section class="team-week-group">
+                        <header class="team-week-head">
+                            <strong>
+                                <?= date('d M', strtotime($weekStart)) ?> – <?= date('d M Y', strtotime($weekStart . ' +6 days')) ?>
+                            </strong>
+                            <span><?= $weekDone ?> / <?= count($weekGoals) ?> completed</span>
+                        </header>
+                        <?php foreach ($weekGoals as $goal): ?>
+                            <article class="team-weekly-goal <?= (int) $goal['is_completed'] === 1 ? 'completed' : 'incomplete' ?>">
+                                <div class="team-weekly-goal-main">
+                                    <div class="team-weekly-goal-title">
+                                        <h3><?= htmlspecialchars($goal['title']) ?></h3>
+                                        <span class="team-goal-status <?= (int) $goal['is_completed'] === 1 ? 'completed' : 'incomplete' ?>">
+                                            <?= (int) $goal['is_completed'] === 1 ? 'Completed' : 'Incomplete' ?>
+                                        </span>
+                                        <?php if (!empty($goal['source_goal_id'])): ?>
+                                            <span class="team-goal-carried">Carried over</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($goal['notes'])): ?>
+                                        <p><?= nl2br(htmlspecialchars($goal['notes'])) ?></p>
+                                    <?php endif; ?>
+                                    <small>
+                                        Created by <?= htmlspecialchars($goal['creator_name'] ?: 'Group member') ?>
+                                        <?php if ((int) $goal['is_completed'] === 1): ?>
+                                            · Completed by <?= htmlspecialchars($goal['completed_by_name'] ?: 'Group member') ?>
+                                            <?php if (!empty($goal['completed_at'])): ?>
+                                                · <?= date('d M Y H:i', strtotime($goal['completed_at'])) ?>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                    </small>
+                                </div>
+                            </article>
+                        <?php endforeach; ?>
+                    </section>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </div>
+
+        <!-- Project notes / wiki (group notes only, read-only) -->
+        <h2 id="project-notes">Project Notes</h2>
+        <p class="muted" style="margin-bottom: 12px;">
+            Read-only group notes shared by this team. Private student memos are not visible to teachers.
+        </p>
+
+        <div class="team-notes-toolbar">
+            <span><strong><?= $projectNoteTotal ?></strong> group note<?= $projectNoteTotal === 1 ? '' : 's' ?></span>
+            <span class="team-notes-categories">
+                <?php foreach ($noteCategories as $category): ?>
+                    <span><?= htmlspecialchars($category) ?>: <?= (int) $projectNoteCategoryCounts[$category] ?></span>
+                <?php endforeach; ?>
+            </span>
+        </div>
+
+        <?php if ($projectNoteTotal > 0): ?>
+            <form method="get" action="team_detail.php#project-notes" class="team-notes-filters">
+                <input type="hidden" name="id" value="<?= (int) $teamId ?>">
+                <?php if ($activityType !== 'all'): ?>
+                    <input type="hidden" name="atype" value="<?= htmlspecialchars($activityType, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <?php if ($goalWeek !== ''): ?>
+                    <input type="hidden" name="goal_week" value="<?= htmlspecialchars($goalWeek, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <?php if ($goalStatus !== 'all'): ?>
+                    <input type="hidden" name="goal_status" value="<?= htmlspecialchars($goalStatus, ENT_QUOTES, 'UTF-8') ?>">
+                <?php endif; ?>
+                <label>
+                    <span>Category</span>
+                    <select name="note_category">
+                        <option value="all" <?= $noteCategory === 'all' ? 'selected' : '' ?>>All</option>
+                        <?php foreach ($noteCategories as $category): ?>
+                            <option value="<?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?>" <?= $noteCategory === $category ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($category) ?> (<?= (int) $projectNoteCategoryCounts[$category] ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="team-notes-search">
+                    <span>Search</span>
+                    <input type="search" name="note_search" maxlength="100" value="<?= htmlspecialchars($noteSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="Title, content, or author">
+                </label>
+                <button type="submit" class="btn-secondary">Apply</button>
+                <?php if ($projectNoteHasFilters): ?>
+                    <a class="btn-secondary team-weekly-reset" href="team_detail.php?id=<?= (int) $teamId ?>#project-notes">Reset</a>
+                <?php endif; ?>
+            </form>
+        <?php endif; ?>
+
+        <?php if ($projectNoteTotal === 0): ?>
+            <div class="card team-notes-empty">
+                <strong>No group notes yet</strong>
+                <p>This team has not added any shared project notes.</p>
+            </div>
+        <?php elseif (count($filteredProjectNotes) === 0): ?>
+            <div class="card team-notes-empty">
+                <strong>No notes match these filters</strong>
+                <p>Try another category or search phrase.</p>
+            </div>
+        <?php else: ?>
+            <div class="team-notes-grid">
+                <?php foreach ($filteredProjectNotes as $note): ?>
+                    <?php
+                    $categoryClass = strtolower(str_replace(' ', '-', $note['category']));
+                    ?>
+                    <article class="card team-note-card">
+                        <span class="team-note-category category-<?= htmlspecialchars($categoryClass, ENT_QUOTES, 'UTF-8') ?>">
+                            <?= htmlspecialchars($note['category']) ?>
+                        </span>
+                        <h3><?= htmlspecialchars($note['title']) ?></h3>
+                        <div class="team-note-content"><?= nl2br(htmlspecialchars($note['content'])) ?></div>
+                        <?php if (!empty($note['reference_url'])): ?>
+                            <a class="team-note-reference" href="<?= htmlspecialchars($note['reference_url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">
+                                Open reference ↗
+                            </a>
+                        <?php endif; ?>
+                        <footer>
+                            By <?= htmlspecialchars($note['author']) ?>
+                            · Updated <?= date('d M Y H:i', strtotime($note['updated_at'])) ?>
+                        </footer>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
 
         <?php if ($isPending): ?>
             <div class="pending-lock">

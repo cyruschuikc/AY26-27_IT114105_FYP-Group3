@@ -994,6 +994,299 @@
             background: var(--ink);
         }
 
+        .team-weekly-summary {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .team-weekly-summary > div {
+            padding: 11px 13px;
+            border: 1px solid var(--line);
+            border-radius: var(--r-item);
+            background: #fff;
+        }
+        .team-weekly-summary span {
+            display: block;
+            color: var(--muted-soft);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+        .team-weekly-summary strong {
+            display: block;
+            margin-top: 4px;
+            color: var(--ink);
+            font-size: 19px;
+            font-weight: 600;
+        }
+        .team-weekly-filters {
+            display: flex;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-bottom: 12px;
+        }
+        .team-weekly-filters label {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .team-weekly-filters label span {
+            color: var(--muted);
+            font-size: 10.5px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+        }
+        .team-weekly-filters select {
+            min-height: 36px;
+            padding: 7px 30px 7px 10px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--r-item);
+            background: #fff;
+            color: var(--ink-2);
+            font: inherit;
+            font-size: 12px;
+        }
+        .team-weekly-reset {
+            text-decoration: none;
+        }
+        .team-weekly-card {
+            padding: 0;
+            overflow: hidden;
+        }
+        .team-weekly-empty {
+            padding: 30px 20px;
+            text-align: center;
+        }
+        .team-weekly-empty strong {
+            display: block;
+            color: var(--ink);
+            font-size: 14px;
+        }
+        .team-weekly-empty p {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .team-week-group + .team-week-group {
+            border-top: 1px solid var(--line);
+        }
+        .team-week-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 16px;
+            background: var(--rail);
+            color: var(--ink-2);
+            font-size: 12px;
+        }
+        .team-week-head span {
+            color: var(--muted);
+            font-size: 11px;
+        }
+        .team-weekly-goal {
+            padding: 13px 16px;
+            border-top: 1px solid var(--line);
+        }
+        .team-weekly-goal-main {
+            min-width: 0;
+        }
+        .team-weekly-goal-title {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 7px;
+        }
+        .team-weekly-goal-title h3 {
+            margin: 0 4px 0 0;
+            color: var(--ink);
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        .team-goal-status,
+        .team-goal-carried {
+            display: inline-flex;
+            padding: 3px 8px;
+            border-radius: var(--r-pill);
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: .03em;
+            text-transform: uppercase;
+        }
+        .team-goal-status.completed {
+            background: var(--alert-success);
+            color: #267237;
+        }
+        .team-goal-status.incomplete {
+            background: var(--alert-warning);
+            color: #85570c;
+        }
+        .team-goal-carried {
+            background: var(--sunken);
+            color: var(--accent-ink);
+            text-transform: none;
+            letter-spacing: 0;
+        }
+        .team-weekly-goal p {
+            margin: 6px 0 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.55;
+        }
+        .team-weekly-goal small {
+            display: block;
+            margin-top: 7px;
+            color: var(--muted-soft);
+            font-size: 10.5px;
+        }
+
+        .team-notes-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px 16px;
+            margin-bottom: 10px;
+            color: var(--muted);
+            font-size: 11.5px;
+        }
+        .team-notes-toolbar strong {
+            color: var(--ink);
+        }
+        .team-notes-categories {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .team-notes-categories span {
+            padding: 3px 7px;
+            border-radius: var(--r-pill);
+            background: var(--sunken);
+            color: var(--ink-2);
+            font-size: 10px;
+        }
+        .team-notes-filters {
+            display: flex;
+            align-items: flex-end;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-bottom: 12px;
+        }
+        .team-notes-filters label {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .team-notes-filters label > span {
+            color: var(--muted);
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+        .team-notes-filters select,
+        .team-notes-filters input {
+            min-height: 36px;
+            padding: 7px 10px;
+            border: 1px solid var(--line-strong);
+            border-radius: var(--r-item);
+            background: #fff;
+            color: var(--ink-2);
+            font: inherit;
+            font-size: 12px;
+        }
+        .team-notes-search {
+            min-width: min(280px, 100%);
+            flex: 1;
+        }
+        .team-notes-search input {
+            width: 100%;
+        }
+        .team-notes-empty {
+            padding: 30px 20px;
+            text-align: center;
+        }
+        .team-notes-empty strong {
+            display: block;
+            color: var(--ink);
+            font-size: 14px;
+        }
+        .team-notes-empty p {
+            margin: 5px 0 0;
+            color: var(--muted);
+            font-size: 12px;
+        }
+        .team-notes-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
+        .team-note-card {
+            display: flex;
+            min-width: 0;
+            flex-direction: column;
+            padding: 17px;
+        }
+        .team-note-category {
+            align-self: flex-start;
+            padding: 3px 8px;
+            border-radius: var(--r-pill);
+            background: var(--accent-soft);
+            color: var(--accent-ink);
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: .03em;
+            text-transform: uppercase;
+        }
+        .team-note-category.category-meeting {
+            background: var(--alert-success);
+            color: #267237;
+        }
+        .team-note-category.category-task-agreement {
+            background: var(--alert-warning);
+            color: #85570c;
+        }
+        .team-note-category.category-reference {
+            background: var(--sunken);
+            color: var(--ink-2);
+        }
+        .team-note-category.category-memo {
+            background: #f1ecf8;
+            color: #63458b;
+        }
+        .team-note-card h3 {
+            margin: 10px 0 7px;
+            color: var(--ink);
+            font-size: 14px;
+            line-height: 1.45;
+        }
+        .team-note-content {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        .team-note-reference {
+            align-self: flex-start;
+            margin-top: 10px;
+            color: var(--accent-ink);
+            font-size: 11.5px;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .team-note-reference:hover {
+            text-decoration: underline;
+        }
+        .team-note-card footer {
+            margin-top: auto;
+            padding-top: 13px;
+            color: var(--muted-soft);
+            font-size: 10.5px;
+        }
+
         @media (max-width: 900px) {
             .team-metrics { grid-template-columns: repeat(2, 1fr); }
             .overview-pair {
@@ -1057,4 +1350,13 @@
             .page-head-actions { justify-content: flex-start; }
             .member-metrics { grid-template-columns: 1fr; }
             .member-switch { width: 72px; }
+            .team-weekly-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .team-weekly-filters { align-items: stretch; flex-direction: column; }
+            .team-weekly-filters select { width: 100%; }
+            .team-week-head { align-items: flex-start; flex-direction: column; gap: 3px; }
+            .team-notes-grid { grid-template-columns: 1fr; }
+            .team-notes-filters { align-items: stretch; flex-direction: column; }
+            .team-notes-filters select,
+            .team-notes-filters input { width: 100%; }
+            .team-notes-search { min-width: 0; }
         }
